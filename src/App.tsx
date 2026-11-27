@@ -1,8 +1,8 @@
 import "./App.css";
-import { CharacterView } from "./features/character/CharacterView";
+import { CharacterStage } from "./features/character/CharacterStage";
 
 function App() {
-  return <CharacterView />;
+  return <CharacterStage />;
 }
 
 export default App;

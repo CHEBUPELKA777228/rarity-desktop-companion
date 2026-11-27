@@ -1,0 +1,6 @@
+import { describe, expect, it } from "vitest";
+import { validateCharacter } from "./validate";
+import type { CharacterManifest } from "./manifest";
+const base={schema_version:1,id:"test",canvas:{width:10,height:10},nodes:[{id:"root",parent:null,pivot:[0,0],channel:"body"}],clips:{idle:"idle.json"},expressions:"expressions.json",default_body:"idle",default_expression:"neutral"} as CharacterManifest;
+const clips={idle:{duration_ms:1000,loop:true,tracks:[]}},expressions={neutral:{set:[]}};
+describe("manifest validation",()=>{it("accepts a valid resource set",()=>expect(()=>validateCharacter(base,clips,expressions)).not.toThrow());it("reports missing parents with a path",()=>expect(()=>validateCharacter({...base,nodes:[...base.nodes,{id:"child",parent:"missing",pivot:[0,0],channel:"body"}]},clips,expressions)).toThrow("nodes[1].parent"));it("rejects duplicate ids",()=>expect(()=>validateCharacter({...base,nodes:[...base.nodes,base.nodes[0]]},clips,expressions)).toThrow("nodes[1].id"));it("rejects parent cycles",()=>expect(()=>validateCharacter({...base,nodes:[{id:"a",parent:"b",pivot:[0,0],channel:"body"},{id:"b",parent:"a",pivot:[0,0],channel:"body"}]},clips,expressions)).toThrow("parent"));it("rejects unknown fields",()=>expect(()=>validateCharacter({...base,unknown:true} as CharacterManifest,clips,expressions)).toThrow("unknown property"));});

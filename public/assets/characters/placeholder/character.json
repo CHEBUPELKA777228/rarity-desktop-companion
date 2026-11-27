@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "placeholder",
+  "canvas": { "width": 400, "height": 500 },
+  "nodes": [
+    { "id": "root", "parent": null, "pivot": [200, 450], "channel": "body" },
+    { "id": "tail", "parent": "root", "pivot": [276, 300], "z": 5, "channel": "body", "layer": { "src": "layers/tail.svg", "origin": [270, 270] } },
+    { "id": "legs", "parent": "root", "pivot": [200, 420], "z": 8, "channel": "body", "layer": { "src": "layers/legs.svg", "origin": [115, 310] } },
+    { "id": "body", "parent": "root", "pivot": [195, 330], "z": 10, "channel": "body", "layer": { "src": "layers/body.svg", "origin": [120, 215] } },
+    { "id": "neck", "parent": "root", "pivot": [160, 250], "z": 12, "channel": "body", "layer": { "src": "layers/neck.svg", "origin": [128, 170] } },
+    { "id": "head", "parent": "root", "pivot": [155, 160], "z": 15, "channel": "body", "layer": { "src": "layers/head.svg", "origin": [98, 92] } },
+    { "id": "ears", "parent": "head", "pivot": [160, 115], "z": 16, "channel": "body", "layer": { "src": "layers/ears.svg", "origin": [122, 64] } },
+    { "id": "mane_back", "parent": "head", "pivot": [170, 145], "z": 13, "channel": "body", "layer": { "src": "layers/mane_back.svg", "origin": [94, 78] } },
+    { "id": "eye_white", "parent": "head", "pivot": [138, 147], "z": 21, "channel": "expression", "layer": { "src": "layers/eye_white.svg", "origin": [120, 126] } },
+    { "id": "pupil", "parent": "head", "pivot": [138, 148], "z": 22, "channel": "expression", "layer": { "src": "layers/pupil.svg", "origin": [127, 135] } },
+    { "id": "lid", "parent": "head", "pivot": [138, 130], "z": 23, "channel": "expression", "layer": { "src": "layers/lid.svg", "origin": [119, 124] } },
+    { "id": "brow", "parent": "head", "pivot": [138, 119], "z": 24, "channel": "expression", "layer": { "src": "layers/brow.svg", "origin": [119, 108] } },
+    { "id": "eye_white_r", "parent": "head", "pivot": [179, 147], "z": 21, "channel": "expression", "layer": { "src": "layers/eye_white.svg", "origin": [160, 126] } },
+    { "id": "pupil_r", "parent": "head", "pivot": [179, 148], "z": 22, "channel": "expression", "layer": { "src": "layers/pupil.svg", "origin": [168, 135] } },
+    { "id": "lid_r", "parent": "head", "pivot": [179, 130], "z": 23, "channel": "expression", "layer": { "src": "layers/lid.svg", "origin": [159, 124] } },
+    { "id": "brow_r", "parent": "head", "pivot": [178, 119], "z": 24, "channel": "expression", "layer": { "src": "layers/brow.svg", "origin": [158, 108] } },
+    { "id": "mouth", "parent": "head", "pivot": [145, 175], "z": 25, "channel": "expression", "variants": { "closed": { "src": "layers/mouth_closed.svg", "origin": [126, 169] }, "smile": { "src": "layers/mouth_smile.svg", "origin": [124, 169] }, "open": { "src": "layers/mouth_open.svg", "origin": [129, 168] } }, "default_variant": "closed" },
+    { "id": "mane_front", "parent": "head", "pivot": [157, 115], "z": 30, "channel": "body", "layer": { "src": "layers/mane_front.svg", "origin": [94, 68] } }
+  ],
+  "clips": { "idle": "clips/idle.json", "tilt": "clips/tilt.json" },
+  "expressions": "expressions.json",
+  "default_body": "idle",
+  "default_expression": "neutral",
+  "blink": { "interval_ms": [2500, 6500], "duration_ms": [120, 180], "double_chance": 0.15, "targets": [{ "node": "lid", "prop": "scale_y", "open": 0, "closed": 1 }, { "node": "lid_r", "prop": "scale_y", "open": 0, "closed": 1 }] },
+  "gaze": { "interval_ms": [800, 3500], "amplitude": 0.6, "smoothing_ms": 80, "targets": [{ "node": "pupil", "range": [5, 4] }, { "node": "pupil_r", "range": [5, 4] }] },
+  "hit": { "alpha_threshold": 16, "mask_max_size": 256 }
+}

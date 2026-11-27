@@ -1,0 +1,6 @@
+{ "transition_ms": 250, "expressions": {
+  "neutral": { "set": [{ "node": "lid", "prop": "scale_y", "v": 0 }, { "node": "lid_r", "prop": "scale_y", "v": 0 }], "variants": { "mouth": "closed" } },
+  "happy": { "set": [{ "node": "brow", "prop": "y", "v": -2 }, { "node": "brow_r", "prop": "y", "v": -2 }, { "node": "lid", "prop": "scale_y", "v": 0.25 }, { "node": "lid_r", "prop": "scale_y", "v": 0.25 }], "variants": { "mouth": "smile" } },
+  "surprised": { "set": [{ "node": "brow", "prop": "y", "v": -7 }, { "node": "brow_r", "prop": "y", "v": -7 }, { "node": "lid", "prop": "scale_y", "v": 0 }, { "node": "lid_r", "prop": "scale_y", "v": 0 }], "variants": { "mouth": "open" } },
+  "sad": { "set": [{ "node": "brow", "prop": "rotation_deg", "v": 8 }, { "node": "brow_r", "prop": "rotation_deg", "v": 8 }], "variants": { "mouth": "closed" } }
+} }
