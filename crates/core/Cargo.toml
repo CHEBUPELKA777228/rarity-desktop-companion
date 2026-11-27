@@ -1,0 +1,17 @@
+[package]
+name = "rarity-core"
+version.workspace = true
+edition.workspace = true
+description = "Rarity: общие типы данных, ошибки и версия протокола"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+ts-rs = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
