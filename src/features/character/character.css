@@ -1,0 +1,42 @@
+.character-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+.character-sprite {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  transition: filter 120ms ease;
+}
+
+.character-sprite--hovered {
+  cursor: grab;
+  filter: drop-shadow(0 0 8px rgba(138, 86, 199, 0.55)) brightness(1.05);
+}
+
+.character-sprite--pressed {
+  cursor: grabbing;
+  filter: drop-shadow(0 0 6px rgba(109, 62, 166, 0.7)) brightness(0.96);
+}
+
+.character-mask-debug {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

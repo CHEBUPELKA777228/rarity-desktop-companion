@@ -12,9 +12,16 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "rarity",
-        "width": 800,
-        "height": 600
+        "width": 400,
+        "height": 500,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "resizable": false
       }
     ],
     "security": {
