@@ -13,6 +13,7 @@ pub mod geometry;
 pub mod ids;
 pub mod intent;
 pub mod proposal;
+pub mod renderer;
 pub mod report;
 pub mod schema;
 pub mod time;
