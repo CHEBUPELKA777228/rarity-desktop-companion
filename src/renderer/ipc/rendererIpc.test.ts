@@ -1,6 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
-import { runHandshake } from "./rendererIpc";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { runHandshake, startRendererIpc } from "./rendererIpc";
 import type { RendererSnapshot } from "../../shared/generated/RendererSnapshot";
+import type { CharacterRuntime } from "../runtime/CharacterRuntime";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+beforeEach(() => vi.clearAllMocks());
 
 const snapshot: RendererSnapshot = { epoch: 4, state_intents: [] };
 
@@ -51,5 +58,67 @@ describe("renderer IPC handshake", () => {
       timeoutMs: 1,
       sleep: async () => {},
     })).rejects.toThrow("renderer handshake timed out");
+  });
+});
+
+describe("renderer IPC lifecycle", () => {
+  it("unlistens and stops a late handshake after cleanup", async () => {
+    let resolveHello!: (value: RendererSnapshot) => void;
+    const helloPromise = new Promise<RendererSnapshot>((resolve) => { resolveHello = resolve; });
+    const unlisten = vi.fn();
+    vi.mocked(listen).mockResolvedValue(unlisten);
+    vi.mocked(invoke).mockImplementation((command) => command === "renderer_hello" ? helloPromise as never : Promise.resolve() as never);
+    const controller = new AbortController();
+    const runtime = { clipNames: ["idle"], expressionNames: ["neutral"] } as unknown as CharacterRuntime;
+    const start = startRendererIpc(runtime, vi.fn(), { signal: controller.signal });
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("renderer_hello", expect.anything()));
+    controller.abort();
+    await expect(start).rejects.toThrow("disposed");
+    resolveHello(snapshot);
+    await Promise.resolve();
+    expect(unlisten).toHaveBeenCalledOnce();
+    expect(invoke).not.toHaveBeenCalledWith("renderer_ready", expect.anything());
+  });
+
+  it("supports StrictMode setup, cleanup, setup without keeping the old heartbeat", async () => {
+    vi.useFakeTimers();
+    const unlistenA = vi.fn(), unlistenB = vi.fn();
+    vi.mocked(listen).mockResolvedValueOnce(unlistenA).mockResolvedValueOnce(unlistenB);
+    vi.mocked(invoke).mockImplementation((command) => command === "renderer_hello"
+      ? Promise.resolve(snapshot) as never : Promise.resolve() as never);
+    const runtime = { clipNames: ["idle"], expressionNames: ["neutral"], update: vi.fn() } as unknown as CharacterRuntime;
+    const first = await startRendererIpc(runtime, vi.fn());
+    first.dispose();
+    const second = await startRendererIpc(runtime, vi.fn());
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(unlistenA).toHaveBeenCalledOnce();
+    expect(invoke).toHaveBeenCalledTimes(5); // hello + ready for each setup, one heartbeat for the live setup
+    second.dispose();
+    vi.useRealTimers();
+  });
+
+  it("recovers with a fresh epoch and drops events from the previous epoch", async () => {
+    vi.useFakeTimers();
+    let callback: ((event: { payload: { epoch: number } }) => void) | undefined;
+    let helloCount = 0;
+    vi.mocked(listen).mockImplementation(async (_event, handler) => {
+      callback = handler as (event: { payload: { epoch: number } }) => void;
+      return () => {};
+    });
+    vi.mocked(invoke).mockImplementation((command) => {
+      if (command === "renderer_hello") return Promise.resolve({ epoch: ++helloCount === 1 ? 4 : 5, state_intents: [] }) as never;
+      if (command === "renderer_heartbeat") return Promise.reject(new Error("offline")) as never;
+      return Promise.resolve() as never;
+    });
+    const playBody = vi.fn();
+    const runtime = { clipNames: ["idle", "tilt"], expressionNames: ["neutral"], update: vi.fn(), playBody } as unknown as CharacterRuntime;
+    const session = await startRendererIpc(runtime, vi.fn());
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(invoke).toHaveBeenCalledWith("renderer_ready", { ready: { epoch: 5 } });
+    callback?.({ payload: { epoch: 4 } });
+    session.drain();
+    expect(playBody).not.toHaveBeenCalled();
+    session.dispose();
+    vi.useRealTimers();
   });
 });

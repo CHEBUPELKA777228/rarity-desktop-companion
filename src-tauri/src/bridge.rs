@@ -77,6 +77,9 @@ impl RendererBridge {
                 .last_heartbeat
                 .is_some_and(|last| now.saturating_duration_since(last) >= HANDSHAKE_TIMEOUT)
         {
+            if let Phase::Ready(epoch) = inner.phase {
+                eprintln!("[renderer-ipc] epoch={} stage=offline reason=heartbeat_timeout", epoch.get());
+            }
             inner.phase = Phase::Offline;
             inner.last_heartbeat = None;
             inner.pending.clear();
@@ -164,6 +167,7 @@ impl RendererBridge {
         match inner.phase {
             Phase::Handshaking(current) if current == epoch => {
                 if inner.handshake_deadline.is_some_and(|d| Instant::now() > d) {
+                    eprintln!("[renderer-ipc] epoch={} stage=offline reason=handshake_timeout", epoch.get());
                     inner.phase = Phase::Offline;
                     return Err(AppError::new(
                         KnownErrorCode::Timeout,
@@ -241,6 +245,7 @@ impl RendererBridge {
             .last_heartbeat
             .is_some_and(|last| last.elapsed() > HANDSHAKE_TIMEOUT)
         {
+            eprintln!("[renderer-ipc] epoch={} stage=offline reason=heartbeat_timeout_during_dispatch", epoch.get());
             inner.phase = Phase::Offline;
             return Err(AppError::new(
                 KnownErrorCode::Unavailable,
@@ -464,7 +469,11 @@ pub fn renderer_ready(
     bridge: tauri::State<'_, RendererBridge>,
     ready: rarity_core::renderer::RendererReady,
 ) -> Result<(), AppError> {
-    bridge.ready(ready.epoch)?;
+    if let Err(error) = bridge.ready(ready.epoch) {
+        eprintln!("[renderer-ipc] epoch={} stage=ready:rejected reason={}", ready.epoch.get(), error.message);
+        return Err(error);
+    }
+    eprintln!("[renderer-ipc] epoch={} stage=ready:accepted", ready.epoch.get());
     crate::behavior::renderer_ready(&app, ready.epoch);
     Ok(())
 }
@@ -474,7 +483,16 @@ pub fn renderer_heartbeat(
     bridge: tauri::State<'_, RendererBridge>,
     epoch: Epoch,
 ) -> Result<(), AppError> {
-    bridge.heartbeat(epoch)
+    match bridge.heartbeat(epoch) {
+        Ok(()) => {
+            eprintln!("[renderer-ipc] epoch={} stage=heartbeat:accepted", epoch.get());
+            Ok(())
+        }
+        Err(error) => {
+            eprintln!("[renderer-ipc] epoch={} stage=heartbeat:rejected reason={}", epoch.get(), error.message);
+            Err(error)
+        }
+    }
 }
 
 #[tauri::command]
@@ -1014,6 +1032,18 @@ mod tests {
             ))
             .is_err());
         assert_eq!(bridge.0.lock().unwrap().phase, Phase::Offline);
+    }
+
+    #[test]
+    fn heartbeat_from_an_old_epoch_is_rejected_after_rehandshake() {
+        let bridge = RendererBridge::default();
+        let old = bridge.hello(hello()).unwrap();
+        bridge.ready(old.epoch).unwrap();
+        let current = bridge.hello(hello()).unwrap();
+        bridge.ready(current.epoch).unwrap();
+
+        assert!(bridge.heartbeat(old.epoch).is_err());
+        assert!(bridge.heartbeat(current.epoch).is_ok());
     }
 
     #[test]

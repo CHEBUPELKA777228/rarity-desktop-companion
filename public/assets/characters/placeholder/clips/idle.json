@@ -1,6 +1,1 @@
-{ "duration_ms": 4000, "loop": true, "tracks": [
-  { "node": "body", "prop": "scale_y", "keys": [{ "t": 0, "v": 1, "ease": "sine_in_out" }, { "t": 2000, "v": 1.012, "ease": "sine_in_out" }, { "t": 4000, "v": 1 }] },
-  { "node": "head", "prop": "rotation_deg", "keys": [{ "t": 0, "v": 0, "ease": "sine_in_out" }, { "t": 2000, "v": 1.2, "ease": "sine_in_out" }, { "t": 4000, "v": 0 }] },
-  { "node": "mane_front", "prop": "rotation_deg", "keys": [{ "t": 0, "v": 0 }, { "t": 2000, "v": -1.2 }, { "t": 4000, "v": 0 }] },
-  { "node": "tail", "prop": "rotation_deg", "keys": [{ "t": 0, "v": -2 }, { "t": 2000, "v": 2 }, { "t": 4000, "v": -2 }] }
-] }
+{ "duration_ms": 4000, "loop": true, "tracks": [] }

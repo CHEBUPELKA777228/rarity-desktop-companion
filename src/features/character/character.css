@@ -5,3 +5,4 @@
 .character-stage--pressed{cursor:grabbing}.character-stage--pressed>canvas:not(.character-hit-debug){filter:drop-shadow(0 0 5px rgba(109,62,166,.55)) brightness(.97)}
 .character-debug-hint,.character-stats,.character-error{position:absolute;z-index:5;left:8px;top:8px;padding:4px 7px;border-radius:4px;background:#20202ddd;color:white;font:12px/1.4 system-ui;pointer-events:none}
 .character-stats{left:auto;right:8px}.character-error{background:#8b2635}
+.character-life-debug{position:absolute;z-index:6;left:8px;bottom:8px;max-width:min(460px,calc(100vw - 16px));padding:7px 9px;border-radius:5px;background:#20202ddd;color:white;font:12px/1.5 system-ui;pointer-events:none}

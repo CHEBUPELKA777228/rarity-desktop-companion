@@ -6,6 +6,15 @@ export type Key = { t: number; v: number; ease?: string };
 export type Track = { node: string; prop: Property; keys: Key[] };
 export type Clip = { duration_ms: number; loop: boolean; tracks: Track[] };
 export type Expression = { set: { node: string; prop: Property; v: number }[]; variants?: Record<string, string> };
-export type CharacterManifest = { schema_version: 1; id: string; canvas: { width: number; height: number }; nodes: NodeDef[]; clips: Record<string, string>; expressions: string; default_body: string; default_expression: string; blink?: { interval_ms: [number, number]; duration_ms: [number, number]; double_chance: number; targets: { node: string; prop: Property; open: number; closed: number }[] }; gaze?: { interval_ms: [number, number]; amplitude: number; smoothing_ms: number; targets: { node: string; range: [number, number] }[] }; hit?: { alpha_threshold: number; mask_max_size: number } };
-export type CharacterData = { manifest: CharacterManifest; clips: Record<string, Clip>; expressionData: { transition_ms: number; expressions: Record<string, Expression> }; layers: Record<string, LoadedLayer>; rasterScale:number };
+export type LifeAction = { type: "expression" | "body_clip"; name: string; weight: number; cooldown_ms: number };
+export type LifeProfile = {
+  schema_version: 1;
+  modes: { unfocused_speed: number };
+  breathing?: { period_ms: [number, number]; targets: { node: string; axis: "scale_x" | "scale_y"; amplitude: number; phase_rad?: number }[] };
+  head?: { node: string; max_rotation_deg: number; interval_ms: [number, number]; transition_ms: [number, number] };
+  sway?: { targets: { node: string; amplitude_deg: number; period_ms: [number, number]; phase_rad?: number }[] };
+  events: { interval_ms: [number, number]; expression_interval_ms?: [number, number]; body_interval_ms?: [number, number]; duration_ms: [number, number]; external_lease_ms: number; recent_limit: number; actions: LifeAction[] };
+};
+export type CharacterManifest = { schema_version: 1; id: string; canvas: { width: number; height: number }; nodes: NodeDef[]; clips: Record<string, string>; expressions: string; default_body: string; default_expression: string; life?: string; blink?: { interval_ms: [number, number]; duration_ms: [number, number]; double_chance: number; targets: { node: string; prop: Property; open: number; closed: number }[] }; gaze?: { interval_ms: [number, number]; amplitude: number; smoothing_ms: number; targets: { node: string; range: [number, number] }[] }; hit?: { alpha_threshold: number; mask_max_size: number } };
+export type CharacterData = { manifest: CharacterManifest; clips: Record<string, Clip>; expressionData: { transition_ms: number; expressions: Record<string, Expression> }; layers: Record<string, LoadedLayer>; rasterScale:number; life?: LifeProfile };
 export type LoadedLayer = { width: number; height: number; sourceWidth:number; sourceHeight:number; rasterScale:number; pixels: Uint8ClampedArray; image:HTMLImageElement; raster:HTMLCanvasElement };

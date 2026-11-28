@@ -15,14 +15,34 @@ type HandshakePorts = {
   attempts?: number;
   timeoutMs?: number;
   sleep?: (ms: number) => Promise<void>;
+  isActive?: () => boolean;
+  generation?: number;
+  signal?: AbortSignal;
 };
 
-function timeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+let nextGeneration = 0;
+
+function trace(generation: number, epoch: number | string, stage: string, detail?: string): void {
+  console.info("[renderer-ipc]", { generation, epoch, stage, ...(detail ? { detail } : {}) });
+}
+
+function ensureActive(ports: HandshakePorts): void {
+  if (ports.isActive && !ports.isActive()) throw new Error("renderer IPC setup was disposed");
+}
+
+function timeout<T>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("renderer handshake timed out")), ms);
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => { cleanup(); reject(new Error("renderer IPC setup was disposed")); };
+    const timer = setTimeout(() => { cleanup(); reject(new Error("renderer handshake timed out")); }, ms);
+    if (signal?.aborted) { onAbort(); return; }
+    signal?.addEventListener("abort", onAbort, { once: true });
     promise.then(
-      (value) => { clearTimeout(timer); resolve(value); },
-      (error: unknown) => { clearTimeout(timer); reject(error); },
+      (value) => { cleanup(); resolve(value); },
+      (error: unknown) => { cleanup(); reject(error); },
     );
   });
 }
@@ -40,12 +60,27 @@ export async function runHandshake(ports: HandshakePorts): Promise<RendererSnaps
   let lastError: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      const snapshot = await timeout(ports.hello(), timeoutMs);
-      await timeout(ports.applySnapshot(snapshot), timeoutMs);
-      await timeout(ports.ready({ epoch: snapshot.epoch }), timeoutMs);
+      ensureActive(ports);
+      trace(ports.generation ?? 0, "pending", "hello:start", `attempt ${attempt + 1}/${attempts}`);
+      let snapshot: RendererSnapshot;
+      try {
+        snapshot = await timeout(ports.hello(), timeoutMs, ports.signal);
+      } catch (error) {
+        trace(ports.generation ?? 0, "pending", "hello:failed", String(error));
+        throw error;
+      }
+      ensureActive(ports);
+      trace(ports.generation ?? 0, snapshot.epoch, "hello:success");
+      await timeout(ports.applySnapshot(snapshot), timeoutMs, ports.signal);
+      ensureActive(ports);
+      await timeout(ports.ready({ epoch: snapshot.epoch }), timeoutMs, ports.signal);
+      ensureActive(ports);
+      trace(ports.generation ?? 0, snapshot.epoch, "ready");
       return snapshot;
     } catch (error) {
+      if (ports.isActive && !ports.isActive()) throw error;
       lastError = error;
+      trace(ports.generation ?? 0, "pending", "handshake:retry", String(error));
       if (incompatible(error)) throw error;
       if (attempt + 1 < attempts) await sleep(Math.min(4000, 250 * 2 ** attempt));
     }
@@ -86,12 +121,24 @@ type QueuedIntent = { intent: Intent; receivedAt: number };
 export async function startRendererIpc(
   runtime: CharacterRuntime,
   render: () => void,
+  options: { signal?: AbortSignal } = {},
 ): Promise<{ epoch: number; drain: () => void; dispose: () => void }> {
+  const generation = ++nextGeneration;
   const queue: QueuedIntent[] = [];
   let processing = Promise.resolve();
   let epoch = 0;
   let active = true;
   let unlisten: UnlistenFn | undefined;
+  let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+  const onAbort = () => {
+    active = false;
+    if (heartbeatTimer !== undefined) clearInterval(heartbeatTimer);
+    queue.length = 0;
+    unlisten?.();
+    unlisten = undefined;
+  };
+  if (options.signal?.aborted) throw new Error("renderer IPC setup was disposed");
+  options.signal?.addEventListener("abort", onAbort, { once: true });
 
   const hello: RendererHello = {
     protocol_version: { major: 1, minor: 0 },
@@ -101,11 +148,22 @@ export async function startRendererIpc(
       hit_test_modes: ["alpha"],
     },
   };
-  unlisten = await listen<Intent>("renderer:intent", (event) => {
+  try {
+    unlisten = await listen<Intent>("renderer:intent", (event) => {
     if (active && event.payload.epoch === epoch) queue.push({ intent: event.payload, receivedAt: performance.now() });
-  });
+    });
+    if (!active) { unlisten(); throw new Error("renderer IPC setup was disposed"); }
+    trace(generation, "pending", "listener:registered");
+  } catch (error) {
+    trace(generation, "pending", "listener:failed", String(error));
+    options.signal?.removeEventListener("abort", onAbort);
+    throw error;
+  }
 
   const ports: HandshakePorts = {
+    generation,
+    signal: options.signal,
+    isActive: () => active && !options.signal?.aborted,
     hello: () => invoke<RendererSnapshot>("renderer_hello", { hello }),
     applySnapshot: async (state) => {
       epoch = state.epoch;
@@ -126,22 +184,30 @@ export async function startRendererIpc(
   } catch (error) {
     active = false;
     unlisten?.();
+    options.signal?.removeEventListener("abort", onAbort);
+    trace(generation, epoch || "pending", "offline", String(error));
     throw error;
   }
   epoch = snapshot.epoch;
+  trace(generation, epoch, "session:ready");
   let recovering = false;
-  const heartbeatTimer = setInterval(() => {
+  heartbeatTimer = setInterval(() => {
     if (!active || recovering) return;
-    void invoke("renderer_heartbeat", { epoch }).catch(async (error: unknown) => {
+    const heartbeatEpoch = epoch;
+    void invoke("renderer_heartbeat", { epoch: heartbeatEpoch }).then(() => {
+      if (active && epoch === heartbeatEpoch) trace(generation, heartbeatEpoch, "heartbeat:accepted");
+    }).catch(async (error: unknown) => {
       if (!active || recovering) return;
       recovering = true;
-      console.warn("Renderer connection lost; requesting a fresh snapshot", error);
+      trace(generation, heartbeatEpoch, "heartbeat:rejected", String(error));
+      trace(generation, heartbeatEpoch, "offline", "heartbeat rejected; recovery started");
       try {
         const restored = await runHandshake(ports);
+        if (!active) return;
         epoch = restored.epoch;
-        console.info(`Renderer recovered (epoch ${epoch})`);
+        trace(generation, epoch, "recovered");
       } catch (recoveryError) {
-        console.warn("Renderer recovery handshake failed", recoveryError);
+        if (active) trace(generation, epoch, "offline", `recovery failed: ${String(recoveryError)}`);
       } finally {
         recovering = false;
       }
@@ -169,7 +235,9 @@ export async function startRendererIpc(
             return;
           }
           await sendReport(intent, { type: "accepted" });
+          if (!active || intent.epoch !== epoch) return;
           await sendReport(intent, { type: "started" });
+          if (!active || intent.epoch !== epoch) return;
           if (performance.now() - receivedAt >= intent.ttl_ms) {
             const payload = decodeIntentPayload(intent.payload);
             const intentType = payload.type === "unknown" ? payload.rawType : payload.type;
@@ -180,8 +248,10 @@ export async function startRendererIpc(
           runtime.update(0);
           render();
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          if (!active || intent.epoch !== epoch) return;
           await sendReport(intent, { type: "completed" });
         } catch (error) {
+          if (!active || intent.epoch !== epoch) return;
           console.warn("renderer intent IPC failed", error);
           const payload = decodeIntentPayload(intent.payload);
           const intentType = payload.type === "unknown" ? payload.rawType : payload.type;
@@ -193,6 +263,14 @@ export async function startRendererIpc(
   return {
     epoch,
     drain,
-    dispose: () => { active = false; clearInterval(heartbeatTimer); queue.length = 0; unlisten?.(); },
+    dispose: () => {
+      active = false;
+      if (heartbeatTimer !== undefined) clearInterval(heartbeatTimer);
+      queue.length = 0;
+      unlisten?.();
+      unlisten = undefined;
+      options.signal?.removeEventListener("abort", onAbort);
+      trace(generation, epoch, "disposed");
+    },
   };
 }
