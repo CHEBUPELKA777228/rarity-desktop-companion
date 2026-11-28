@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const INTENT_REPORT_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Phase {
@@ -61,6 +62,29 @@ impl Drop for PendingGuard {
 }
 
 impl RendererBridge {
+    fn is_offline(&self) -> bool {
+        self.0
+            .lock()
+            .is_ok_and(|inner| matches!(inner.phase, Phase::Offline))
+    }
+
+    pub(super) fn expire_heartbeat(&self, now: Instant) -> bool {
+        let Ok(mut inner) = self.0.lock() else {
+            return false;
+        };
+        if matches!(inner.phase, Phase::Ready(_))
+            && inner
+                .last_heartbeat
+                .is_some_and(|last| now.saturating_duration_since(last) >= HANDSHAKE_TIMEOUT)
+        {
+            inner.phase = Phase::Offline;
+            inner.last_heartbeat = None;
+            inner.pending.clear();
+            return true;
+        }
+        false
+    }
+
     fn hello(&self, hello: RendererHello) -> Result<RendererSnapshot, AppError> {
         if !PROTOCOL_VERSION.is_compatible_with(hello.protocol_version) {
             return Err(AppError::new(
@@ -371,6 +395,12 @@ pub fn current_renderer_epoch(app: &AppHandle) -> Result<Epoch, AppError> {
     }
 }
 
+/// Whether the bridge is actually Offline (as opposed to Handshaking or Ready).
+pub fn renderer_is_offline(app: &AppHandle) -> bool {
+    app.try_state::<RendererBridge>()
+        .is_none_or(|bridge| bridge.is_offline())
+}
+
 /// Allocate the next channel-local sequence number for a host-created intent.
 pub fn next_intent_seq(app: &AppHandle, channel: Channel) -> Result<Seq, AppError> {
     let bridge = app.try_state::<RendererBridge>().ok_or_else(|| {
@@ -418,18 +448,25 @@ fn rejected(_intent: &Intent, reason: KnownRejectReason, detail: &str) -> AppErr
 
 #[tauri::command]
 pub fn renderer_hello(
+    app: AppHandle,
     bridge: tauri::State<'_, RendererBridge>,
     hello: RendererHello,
 ) -> Result<RendererSnapshot, AppError> {
-    bridge.hello(hello)
+    let capabilities = hello.capabilities.clone();
+    let snapshot = bridge.hello(hello)?;
+    crate::behavior::renderer_handshaking(&app, snapshot.epoch, capabilities);
+    Ok(snapshot)
 }
 
 #[tauri::command]
 pub fn renderer_ready(
+    app: AppHandle,
     bridge: tauri::State<'_, RendererBridge>,
     ready: rarity_core::renderer::RendererReady,
 ) -> Result<(), AppError> {
-    bridge.ready(ready.epoch)
+    bridge.ready(ready.epoch)?;
+    crate::behavior::renderer_ready(&app, ready.epoch);
+    Ok(())
 }
 
 #[tauri::command]
@@ -465,7 +502,7 @@ pub async fn dispatch_intent(app: &AppHandle, intent: Intent) -> Result<IntentRe
         id: intent_id,
     };
     match tauri::async_runtime::spawn_blocking(move || {
-        response.recv_timeout(Duration::from_secs(15))
+        receive_intent_report(response, INTENT_REPORT_TIMEOUT)
     })
     .await
     {
@@ -486,6 +523,13 @@ pub async fn dispatch_intent(app: &AppHandle, intent: Intent) -> Result<IntentRe
             format!("renderer report waiter failed: {error}"),
         )),
     }
+}
+
+fn receive_intent_report(
+    response: mpsc::Receiver<IntentReport>,
+    timeout: Duration,
+) -> Result<IntentReport, mpsc::RecvTimeoutError> {
+    response.recv_timeout(timeout)
 }
 
 #[cfg(test)]
@@ -541,9 +585,12 @@ mod tests {
     #[test]
     fn successful_handshake_and_incompatible_version() {
         let bridge = RendererBridge::default();
+        assert!(bridge.is_offline());
         let snapshot = bridge.hello(hello()).expect("handshake");
         assert_eq!(snapshot.epoch.get(), 1);
+        assert!(!bridge.is_offline());
         bridge.ready(snapshot.epoch).expect("ready");
+        assert!(!bridge.is_offline());
         let mut bad = hello();
         bad.protocol_version = ProtocolVersion {
             major: 99,
@@ -771,6 +818,173 @@ mod tests {
     }
 
     #[test]
+    fn invalid_report_does_not_consume_pending_intent() {
+        let (bridge, epoch) = ready_bridge();
+        let (reply, response) = mpsc::channel();
+        let outgoing = bridge
+            .prepare_with_reply(
+                intent(
+                    epoch.get(),
+                    1,
+                    IntentKind::State,
+                    1000,
+                    Channel::Known(KnownChannel::Body),
+                    IntentPayload::SetBody {
+                        body: "idle".into(),
+                    },
+                ),
+                Some(reply),
+            )
+            .unwrap();
+
+        assert!(bridge
+            .report(IntentReport {
+                intent_id: outgoing.id,
+                epoch,
+                state: IntentState::Completed,
+            })
+            .is_err());
+        bridge
+            .report(IntentReport {
+                intent_id: outgoing.id,
+                epoch,
+                state: IntentState::Started,
+            })
+            .unwrap();
+        bridge
+            .report(IntentReport {
+                intent_id: outgoing.id,
+                epoch,
+                state: IntentState::Completed,
+            })
+            .unwrap();
+        assert!(matches!(
+            response.try_recv().unwrap().state,
+            IntentState::Completed
+        ));
+    }
+
+    #[test]
+    fn new_epoch_invalidates_pending_waiter_and_rejects_late_report() {
+        let (bridge, epoch) = ready_bridge();
+        let (reply, response) = mpsc::channel();
+        let outgoing = bridge
+            .prepare_with_reply(
+                intent(
+                    epoch.get(),
+                    1,
+                    IntentKind::State,
+                    1000,
+                    Channel::Known(KnownChannel::Body),
+                    IntentPayload::SetBody {
+                        body: "idle".into(),
+                    },
+                ),
+                Some(reply),
+            )
+            .unwrap();
+
+        let new_snapshot = bridge.hello(hello()).unwrap();
+        assert_ne!(new_snapshot.epoch, epoch);
+        assert_eq!(response.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+        assert!(bridge
+            .report(IntentReport {
+                intent_id: outgoing.id,
+                epoch,
+                state: IntentState::Started,
+            })
+            .is_err());
+    }
+
+    #[test]
+    fn missing_report_times_out_and_delayed_report_is_returned() {
+        let (_reply, missing) = mpsc::channel();
+        assert_eq!(
+            receive_intent_report(missing, Duration::from_millis(1)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+
+        let (reply, delayed) = mpsc::channel();
+        let report = IntentReport {
+            intent_id: IntentId::from_uuid(Uuid::from_u128(400)),
+            epoch: Epoch::new(1),
+            state: IntentState::Completed,
+        };
+        let delayed_report = report.clone();
+        let sender = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5));
+            reply.send(delayed_report).unwrap();
+        });
+        assert_eq!(
+            receive_intent_report(delayed, Duration::from_millis(100)).unwrap(),
+            report
+        );
+        sender.join().unwrap();
+    }
+
+    #[test]
+    fn timed_out_intent_cannot_overwrite_a_later_state_update() {
+        let (bridge, epoch) = ready_bridge();
+        let (first_reply, first_waiter) = mpsc::channel();
+        let first = bridge
+            .prepare_with_reply(
+                intent(
+                    epoch.get(),
+                    1,
+                    IntentKind::State,
+                    1000,
+                    Channel::Known(KnownChannel::Body),
+                    IntentPayload::SetBody { body: "old".into() },
+                ),
+                Some(first_reply),
+            )
+            .unwrap();
+        assert_eq!(
+            receive_intent_report(first_waiter, Duration::from_millis(1)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        bridge.discard_pending(first.id).unwrap();
+
+        let second = bridge
+            .prepare(intent(
+                epoch.get(),
+                2,
+                IntentKind::State,
+                1000,
+                Channel::Known(KnownChannel::Body),
+                IntentPayload::SetBody { body: "new".into() },
+            ))
+            .unwrap();
+        assert!(bridge
+            .report(IntentReport {
+                intent_id: first.id,
+                epoch,
+                state: IntentState::Started,
+            })
+            .is_err());
+        bridge
+            .report(IntentReport {
+                intent_id: second.id,
+                epoch,
+                state: IntentState::Started,
+            })
+            .unwrap();
+        bridge
+            .report(IntentReport {
+                intent_id: second.id,
+                epoch,
+                state: IntentState::Completed,
+            })
+            .unwrap();
+        assert!(matches!(
+            bridge.0.lock().unwrap().states[&KnownChannel::Body]
+                .intent
+                .payload,
+            IntentPayload::SetBody { ref body } if body == "new"
+        ));
+    }
+
+    #[test]
     fn handshake_timeout_is_reported() {
         let bridge = RendererBridge::default();
         let snapshot = bridge.hello(hello()).unwrap();
@@ -800,5 +1014,110 @@ mod tests {
             ))
             .is_err());
         assert_eq!(bridge.0.lock().unwrap().phase, Phase::Offline);
+    }
+
+    #[test]
+    fn behavior_selected_intent_crosses_bridge_and_report_returns_to_behavior() {
+        use rarity_behavior::{BehaviorCore, BehaviorEvent, ProposalSeed};
+        use rarity_core::{ids::ProposalId, proposal::Proposal};
+
+        let (bridge, epoch) = ready_bridge();
+        let now = Instant::now();
+        let proposal_id = ProposalId::from_uuid(Uuid::from_u128(100));
+        let request_id = RequestId::from_uuid(Uuid::from_u128(101));
+        let action = rarity_core::proposal::ProposedAction {
+            channel: Channel::Known(KnownChannel::Expression),
+            payload: IntentPayload::SetExpression {
+                expression: "neutral".into(),
+            },
+        };
+        let proposal = Proposal {
+            id: proposal_id,
+            request_id,
+            ttl_ms: TtlMs::new(2_000),
+            actions: vec![action.clone()],
+        };
+        let seed = ProposalSeed {
+            actions: vec![action],
+            priority: Priority::Known(KnownPriority::System),
+            interruptible: true,
+            cooldown_key: "integration".into(),
+            cooldown: Duration::ZERO,
+            ttl: Duration::from_secs(2),
+        };
+        let mut behavior = BehaviorCore::new();
+        behavior.handle_event(BehaviorEvent::Handshaking(epoch));
+        behavior.handle_event(BehaviorEvent::Ready {
+            epoch,
+            capabilities: hello().capabilities,
+        });
+        behavior
+            .submit(proposal, seed, now)
+            .expect("proposal accepted");
+        let selected = behavior
+            .select_next(now)
+            .selected
+            .expect("ready proposal selected");
+        let mut intent_id = 200;
+        let generated = selected
+            .materialize(
+                now,
+                epoch,
+                || {
+                    intent_id += 1;
+                    IntentId::from_uuid(Uuid::from_u128(intent_id))
+                },
+                || GroupId::from_uuid(Uuid::from_u128(300)),
+                |_| Ok::<_, ()>(Seq::new(1)),
+            )
+            .expect("proposal converted to Intent");
+        let (reply, response) = mpsc::channel();
+        let outgoing = bridge
+            .prepare_with_reply(
+                generated.into_iter().next().expect("one renderer action"),
+                Some(reply),
+            )
+            .expect("bridge accepts current epoch");
+        for state in [
+            IntentState::Accepted,
+            IntentState::Started,
+            IntentState::Completed,
+        ] {
+            bridge
+                .report(IntentReport {
+                    intent_id: outgoing.id,
+                    epoch,
+                    state,
+                })
+                .expect("bridge accepts renderer report");
+        }
+        let report = response
+            .try_recv()
+            .expect("terminal report returned to Behavior adapter");
+        assert_eq!(report.intent_id, outgoing.id);
+        assert_eq!(report.epoch, epoch);
+        assert!(matches!(report.state, IntentState::Completed));
+        behavior.record_report(proposal_id, report.clone());
+        let routed = behavior.take_reports();
+        assert_eq!(routed.len(), 1);
+        assert_eq!(routed[0].proposal_id, proposal_id);
+        assert_eq!(routed[0].report, report);
+        assert!(bridge
+            .0
+            .lock()
+            .unwrap()
+            .states
+            .contains_key(&KnownChannel::Expression));
+    }
+
+    #[test]
+    fn heartbeat_expiry_is_deterministic_and_clears_pending_session() {
+        let (bridge, _) = ready_bridge();
+        let last = Instant::now() - HANDSHAKE_TIMEOUT - Duration::from_secs(1);
+        bridge.0.lock().unwrap().last_heartbeat = Some(last);
+        assert!(bridge.expire_heartbeat(last + HANDSHAKE_TIMEOUT));
+        assert_eq!(bridge.0.lock().unwrap().phase, Phase::Offline);
+        assert!(!bridge.expire_heartbeat(last + HANDSHAKE_TIMEOUT + Duration::from_secs(1)));
+        assert!(bridge.is_offline());
     }
 }

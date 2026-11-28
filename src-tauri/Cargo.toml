@@ -19,6 +19,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 rarity-core = { path = "../crates/core" }
+rarity-behavior = { path = "../crates/behavior" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }

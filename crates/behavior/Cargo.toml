@@ -1,0 +1,14 @@
+[package]
+name = "rarity-behavior"
+version.workspace = true
+edition.workspace = true
+description = "Deterministic local behavior arbitration for Rarity"
+
+[lints]
+workspace = true
+
+[dependencies]
+rarity-core = { path = "../core" }
+
+[dev-dependencies]
+uuid = { workspace = true }
