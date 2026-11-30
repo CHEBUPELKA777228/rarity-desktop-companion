@@ -367,5 +367,9 @@
     "alpha_threshold": 16,
     "mask_max_size": 256
   },
-  "animate_walk": "animations/walk_new_folder/manifest.json"
+  "animate_walk": "animations/walk_new_folder/manifest.json",
+  "walk_directions": {
+    "left": "animations/walk1/manifest.json",
+    "right": "animations/walk2/manifest.json"
+  }
 }

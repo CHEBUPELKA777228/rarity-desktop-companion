@@ -1,0 +1,100 @@
+{
+  "source_canvas": [
+    864,
+    486
+  ],
+  "frame_rate": 8,
+  "loop": true,
+  "stage_transform": {
+    "scale": 0.964,
+    "offset": [
+      -170,
+      -3
+    ]
+  },
+  "layers": [
+    {
+      "id": "full",
+      "name": "\u041A\u0430\u0434\u0440",
+      "z": 0,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  ],
+  "frames": [
+    {
+      "full": "frame-0001.svg"
+    },
+    {
+      "full": "frame-0002.svg"
+    },
+    {
+      "full": "frame-0003.svg"
+    },
+    {
+      "full": "frame-0004.svg"
+    },
+    {
+      "full": "frame-0005.svg"
+    },
+    {
+      "full": "frame-0006.svg"
+    },
+    {
+      "full": "frame-0007.svg"
+    },
+    {
+      "full": "frame-0008.svg"
+    },
+    {
+      "full": "frame-0009.svg"
+    },
+    {
+      "full": "frame-0010.svg"
+    },
+    {
+      "full": "frame-0011.svg"
+    },
+    {
+      "full": "frame-0012.svg"
+    },
+    {
+      "full": "frame-0013.svg"
+    },
+    {
+      "full": "frame-0014.svg"
+    },
+    {
+      "full": "frame-0015.svg"
+    },
+    {
+      "full": "frame-0016.svg"
+    },
+    {
+      "full": "frame-0017.svg"
+    },
+    {
+      "full": "frame-0018.svg"
+    },
+    {
+      "full": "frame-0019.svg"
+    },
+    {
+      "full": "frame-0020.svg"
+    },
+    {
+      "full": "frame-0021.svg"
+    },
+    {
+      "full": "frame-0022.svg"
+    },
+    {
+      "full": "frame-0023.svg"
+    },
+    {
+      "full": "frame-0024.svg"
+    }
+  ]
+}

@@ -177,6 +177,14 @@ internal static class AnimateLayerImporter
         File.WriteAllText(Path.Combine(directory, "manifest.json"), manifest.ToJsonString(JsonOptions));
     }
 
+    public static void NormalizeAnimateFilters(string svgPath)
+    {
+        var document = XDocument.Load(svgPath, LoadOptions.None);
+        if (document.Root is not { } root) throw new InvalidDataException($"Пустой SVG: {svgPath}");
+        NormalizeAnimateFilters(root);
+        document.Save(svgPath, SaveOptions.DisableFormatting);
+    }
+
     private static void NormalizeAnimateFilters(XElement root)
     {
         var removableFilters = new HashSet<string>(StringComparer.Ordinal);

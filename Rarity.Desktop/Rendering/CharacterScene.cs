@@ -17,6 +17,8 @@ internal sealed class CharacterScene : IDisposable
     private readonly Dictionary<string, SKSvg> _pictures;
     private readonly Dictionary<(string Animation, string Node), SourceFrameSequence> _sourceAnimations;
     private AnimateWalk? _animateWalk;
+    private readonly AnimateWalk? _walkLeft;
+    private readonly AnimateWalk? _walkRight;
     private readonly AnimateWalk? _idleLeft;
     private readonly AnimateWalk? _idleRight;
     private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _expressionVariants;
@@ -33,6 +35,8 @@ internal sealed class CharacterScene : IDisposable
         Dictionary<string, SKSvg> pictures,
         Dictionary<(string Animation, string Node), SourceFrameSequence> sourceAnimations,
         AnimateWalk? animateWalk,
+        AnimateWalk? walkLeft,
+        AnimateWalk? walkRight,
         AnimateWalk? idleLeft,
         AnimateWalk? idleRight,
         int walkCycleFrames,
@@ -49,6 +53,8 @@ internal sealed class CharacterScene : IDisposable
         _pictures = pictures;
         _sourceAnimations = sourceAnimations;
         _animateWalk = animateWalk;
+        _walkLeft = walkLeft;
+        _walkRight = walkRight;
         _idleLeft = idleLeft;
         _idleRight = idleRight;
         _walkCycleFrames = Math.Max(1, walkCycleFrames);
@@ -196,6 +202,8 @@ internal sealed class CharacterScene : IDisposable
         var pictures = new Dictionary<string, SKSvg>(StringComparer.OrdinalIgnoreCase);
         var sourceAnimations = new Dictionary<(string Animation, string Node), SourceFrameSequence>();
         AnimateWalk? animateWalk = null;
+        AnimateWalk? walkLeft = null;
+        AnimateWalk? walkRight = null;
         AnimateWalk? idleLeft = null;
         AnimateWalk? idleRight = null;
         try
@@ -252,6 +260,13 @@ internal sealed class CharacterScene : IDisposable
             }
             if (root.TryGetProperty("animate_walk", out var animateWalkPath))
                 animateWalk = LoadAnimateWalk(basePath, animateWalkPath.GetString()!, pictures);
+            if (root.TryGetProperty("walk_directions", out var walkDirections))
+            {
+                if (walkDirections.TryGetProperty("left", out var leftWalkPath))
+                    walkLeft = LoadAnimateWalk(basePath, leftWalkPath.GetString()!, pictures);
+                if (walkDirections.TryGetProperty("right", out var rightWalkPath))
+                    walkRight = LoadAnimateWalk(basePath, rightWalkPath.GetString()!, pictures);
+            }
             if (root.TryGetProperty("idle_directions", out var idleDirections))
             {
                 if (idleDirections.TryGetProperty("left", out var leftPath))
@@ -259,7 +274,7 @@ internal sealed class CharacterScene : IDisposable
                 if (idleDirections.TryGetProperty("right", out var rightPath))
                     idleRight = LoadAnimateWalk(basePath, rightPath.GetString()!, pictures);
             }
-            return new CharacterScene(width, height, nodes, pictures, sourceAnimations, animateWalk, idleLeft, idleRight, walkCycleFrames,
+            return new CharacterScene(width, height, nodes, pictures, sourceAnimations, animateWalk, walkLeft, walkRight, idleLeft, idleRight, walkCycleFrames,
                 expressionVariants, defaultVariants, expressionNames, bodyClips, new CharacterRuntime(clips, expressionNames,
                     blinkDurationMs: blinkDurationMs, walkFrameRate: walkFrameRate), defaultExpression);
         }
@@ -387,12 +402,15 @@ internal sealed class CharacterScene : IDisposable
         canvas.Save();
         // The character always faces left in the source art. When it walks
         // right, mirror the complete assembled rig around the canvas center.
-        if (_runtime.HasWalkPose && _animateWalk is { } authoredWalk)
+        var directionalWalk = _runtime.WalkDirection > 0 ? _walkRight : _walkLeft;
+        var authoredWalk = directionalWalk ?? _animateWalk;
+        if (_runtime.HasWalkPose && authoredWalk is not null)
         {
-            var mirrorAxisX = _animateWalk.MirrorAxisX;
+            var mirrorAxisX = authoredWalk.MirrorAxisX;
+            var shouldMirror = directionalWalk is null && _runtime.WalkDirection > 0;
             if (_fastRendering)
             {
-                if (_runtime.WalkDirection > 0)
+                if (shouldMirror)
                 {
                     canvas.Translate((float)(mirrorAxisX * 2), 0);
                     canvas.Scale(-1, 1);
@@ -401,7 +419,7 @@ internal sealed class CharacterScene : IDisposable
             }
             else
                 DrawSupersampled(canvas, highCanvas => DrawAnimateWalk(highCanvas, authoredWalk),
-                    _runtime.WalkDirection > 0 ? mirrorAxisX : null);
+                    shouldMirror ? mirrorAxisX : null);
             canvas.Restore();
             return;
         }
