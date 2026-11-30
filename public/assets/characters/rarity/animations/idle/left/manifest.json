@@ -137,6 +137,19 @@
       ]
     },
     {
+      "id": "head_base",
+      "motion": "breath_head",
+      "z": 98,
+      "pivot": [
+        0,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    },
+    {
       "id": "mane_front_rear",
       "z": 99,
       "pivot": [
@@ -204,7 +217,8 @@
       "mane_front_rear": "mane_front_rear.svg",
       "mane_front_rear_2": "mane_front_rear_2.svg",
       "head": "head.svg",
-      "mane_front": "mane_front.svg"
+      "mane_front": "mane_front.svg",
+      "head_base": "head_base.svg"
     }
   ]
 }

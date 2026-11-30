@@ -72,7 +72,7 @@ public sealed class CharacterRuntime
         _nextGaze = Between(2, 6);
         _nextGesture = Between(40, 90);
         _nextExpression = Between(20, 40);
-        _nextWalk = Between(18, 35);
+        _nextWalk = Between(9, 17);
     }
 
     public IReadOnlyDictionary<string, NodePose> Poses => _poses;
@@ -105,6 +105,15 @@ public sealed class CharacterRuntime
     }
 
     public void SetWalkPaused(bool paused) => _walkPaused = paused;
+    public double PreviewDuration(string action) => _clips.TryGetValue(action, out var clip) ? clip.DurationMs / 1000 : 4.3;
+
+    public void SetPreviewTime(double seconds)
+    {
+        _time = seconds;
+        _bodyTime = seconds * 1000;
+        _bodyWeight = 1;
+    }
+
     public void SetWalkFrame(int frame) => _bodyTime = Math.Max(0, frame) * 1000d / _walkFrameRate;
 
     public void PlayBody(string name, bool hold = false)
@@ -177,7 +186,7 @@ public sealed class CharacterRuntime
         }
         if (_time >= _nextWalk)
         {
-            _nextWalk = _time + Between(18, 35);
+            _nextWalk = _time + Between(9, 17);
             _ambientAction = "walk";
         }
         if (_time >= _nextGaze)

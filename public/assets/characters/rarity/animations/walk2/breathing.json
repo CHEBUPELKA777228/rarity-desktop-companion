@@ -20,12 +20,14 @@
     {
       "id": "mane1",
       "z": 1,
-      "motion": "breath_mane"
+      "motion": "breath_mane",
+      "pivot": [503, 191]
     },
     {
       "id": "tail2",
       "z": 2,
-      "motion": "breath_tail"
+      "motion": "breath_tail",
+      "pivot": [425, 255]
     },
     {
       "id": "body3",
@@ -35,7 +37,8 @@
     {
       "id": "mane4",
       "z": 4,
-      "motion": "breath_mane"
+      "motion": "breath_mane",
+      "pivot": [503, 191]
     },
     {
       "id": "head5",
@@ -45,7 +48,8 @@
     {
       "id": "mane6",
       "z": 6,
-      "motion": "breath_mane"
+      "motion": "breath_mane",
+      "pivot": [503, 191]
     },
     {
       "id": "still7",

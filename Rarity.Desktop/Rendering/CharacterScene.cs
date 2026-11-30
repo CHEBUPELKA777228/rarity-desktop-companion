@@ -92,6 +92,12 @@ internal sealed class CharacterScene : IDisposable
     public int WalkFrame => _runtime.WalkFrame;
     public double WalkFrameRate => _runtime.WalkFrameRate;
     public double WalkStageScale => _animateWalk?.Scale ?? 1;
+    public double PreviewDuration(string action) => _runtime.PreviewDuration(action);
+    public void SamplePreview(double seconds)
+    {
+        _runtime.SetPreviewTime(seconds);
+        Update(0, null, null);
+    }
     public void SetWalkFrame(int frame) => _runtime.SetWalkFrame(Math.Max(0, frame));
     public IReadOnlyList<WalkLayerSettings> GetWalkLayers() => _animateWalk?.Layers
         .Select(layer => new WalkLayerSettings(layer.Id, layer.Z, layer.OffsetX, layer.OffsetY)).ToArray() ?? [];
@@ -125,6 +131,7 @@ internal sealed class CharacterScene : IDisposable
         foreach (var node in _nodes)
             node.ActiveVariant = variants?.GetValueOrDefault(node.Id) ?? _defaultVariants.GetValueOrDefault(node.Id);
     }
+    public string CurrentAction => _runtime.HasWalkPose ? "walk" : _runtime.ActiveBodyClip == "walk" ? "idle" : _runtime.ActiveBodyClip ?? "idle";
     public bool IsWalking => _runtime.IsWalking;
     public bool IsBodyActionActive => _runtime.IsBodyActionActive;
     public int WalkDirection => _runtime.WalkDirection;
@@ -483,6 +490,14 @@ internal sealed class CharacterScene : IDisposable
                 var isMane = layer.Motion == "walk_mane";
                 var sway = Math.Sin(phase + (isMane ? -.5 : .35));
                 pose = pose with { RotationDegrees = pose.RotationDegrees + (isMane ? 1.0 : 2.4) * sway };
+            }
+            if (layer.Motion is "breath_tail" or "breath_mane")
+            {
+                var phase = Math.Tau * frame / animation.FrameCount;
+                var angle = layer.Motion == "breath_tail"
+                    ? 1.35 * Math.Sin(phase - .45)
+                    : .65 * Math.Sin(phase - .75);
+                pose = pose with { RotationDegrees = pose.RotationDegrees + _runtime.WalkDirection * angle };
             }
             canvas.Save();
             canvas.Translate(animation.OffsetX, animation.OffsetY);

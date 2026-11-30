@@ -38,7 +38,7 @@ public partial class CharacterWindow : Window
     private int _supersampleWidth;
     private int _supersampleHeight;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly DispatcherTimer _frameTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly DispatcherTimer _frameTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private TimeSpan _previousFrame;
     private bool _userDragging;
     private bool _moveLoopActive;
@@ -47,7 +47,13 @@ public partial class CharacterWindow : Window
     private bool _ignoreNextNcButtonUp;
     private bool _pointerInside;
     private bool _keyboardControlEnabled;
-    private bool _manualActionActive;
+    private readonly StudioActions _studio;
+    internal string CharacterRoot { get; }
+    private Task? _loading;
+    private string? _chosenAction;
+    private Vector _velocity;
+    private Vector _walkHeading;
+    private Vector _walkRemainder;
     private bool _manualWalkActive;
     private BehaviorPriority? _activeBodyPriority;
     private bool _activeBodyInterruptible = true;
@@ -70,10 +76,14 @@ public partial class CharacterWindow : Window
     [DllImport("user32.dll")] private static extern uint GetDoubleClickTime();
     [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
 
-    public CharacterWindow()
+    public CharacterWindow() : this(Path.Combine(AppContext.BaseDirectory, "assets", "characters", "rarity")) { }
+
+    internal CharacterWindow(string root)
     {
+        CharacterRoot = root;
+        _studio = new StudioActions(Path.GetFileName(root));
         InitializeComponent();
-        Loaded += (_, _) => _ = LoadSceneAsync();
+        Loaded += (_, _) => _loading ??= LoadSceneAsync();
         Activated += (_, _) => UpdateFocus(true);
         Deactivated += (_, _) => UpdateFocus(false);
         SourceInitialized += (_, _) =>
@@ -86,54 +96,60 @@ public partial class CharacterWindow : Window
             if (args.Key == Key.A && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
             {
                 args.Handled = true;
-                AnimationStudioWindow.OpenOrActivate();
+                MotionStudio.Open();
                 return;
             }
-            if (!_keyboardControlEnabled || _scene is null) return;
-            switch (args.Key)
-            {
-                case Key.Left:
-                    _scene.StartManualWalk(-1);
-                    _manualActionActive = true;
-                    _manualWalkActive = true;
-                    args.Handled = true;
-                    break;
-                case Key.Right:
-                    _scene.StartManualWalk(1);
-                    _manualActionActive = true;
-                    _manualWalkActive = true;
-                    args.Handled = true;
-                    break;
-                case Key.Down:
-                    _scene.StopManualAction();
-                    _manualActionActive = false;
-                    _manualWalkActive = false;
-                    args.Handled = true;
-                    break;
-                case Key.Up:
-                    _scene.PlayBody("perk", hold: true);
-                    _manualActionActive = true;
-                    args.Handled = true;
-                    break;
-            }
-            Stage.InvalidateVisual();
+            UpdateArrowWalk(args);
         };
-        PreviewKeyUp += (_, args) =>
+        PreviewKeyUp += (_, args) => UpdateArrowWalk(args);
+    }
+
+    private void UpdateArrowWalk(KeyEventArgs args)
+    {
+        if (!_keyboardControlEnabled || _scene is null ||
+            args.Key is not (Key.Left or Key.Right or Key.Up or Key.Down)) return;
+        args.Handled = true;
+        if (args.IsRepeat) return;
+        _chosenAction = null;
+        var x = (Keyboard.IsKeyDown(Key.Right) ? 1 : 0) - (Keyboard.IsKeyDown(Key.Left) ? 1 : 0);
+        var y = (Keyboard.IsKeyDown(Key.Down) ? 1 : 0) - (Keyboard.IsKeyDown(Key.Up) ? 1 : 0);
+        if (x == 0 && y == 0)
         {
-            if (!_keyboardControlEnabled || !_manualActionActive || args.Key is not (Key.Left or Key.Right or Key.Up)) return;
-            _scene?.StopManualAction();
-            _manualActionActive = false;
+            if (_manualWalkActive) _scene.StopManualAction();
             _manualWalkActive = false;
-            args.Handled = true;
-            Stage.InvalidateVisual();
-        };
+        }
+        else
+        {
+            _scene.StartManualWalk(x == 0 ? _scene.WalkDirection : x);
+            _manualWalkActive = true;
+        }
+        _walkHeading = new Vector(x, y);
+        if (_walkHeading.LengthSquared > 0) _walkHeading.Normalize();
+        _walkRemainder = default;
+        Stage.InvalidateVisual();
+    }
+
+    internal async Task LaunchCompanion()
+    {
+        Show();
+        await (_loading ??= LoadSceneAsync());
+        if (_scene == null) throw new InvalidOperationException("Не удалось загрузить персонажа.");
+        _scene.ClearBodyAction();
+        _manualWalkActive = false;
+        _velocity = _walkRemainder = default;
+        _chosenAction = null;
+        _studio.Update("Idle", 0);
+        WindowState = WindowState.Normal;
+        Activate();
+        EnableKeyboardControl();
+        Stage.InvalidateVisual();
     }
 
     private async Task LoadSceneAsync()
     {
         try
         {
-            var assets = Path.Combine(AppContext.BaseDirectory, "assets", "characters", "rarity");
+            var assets = CharacterRoot;
             _scene = await Task.Run(() => CharacterScene.Load(assets));
             _behavior = new BehaviorCore();
             _behavior.SetAvailable(new BehaviorCapabilities(_scene.BodyClipNames, _scene.ExpressionNames), _clock.Elapsed);
@@ -153,10 +169,23 @@ public partial class CharacterWindow : Window
 
     private void UpdateFocus(bool focused)
     {
-        if (!focused && _manualActionActive)
+        if (focused && _keyboardControlEnabled)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                Focus();
+                Stage.Focus();
+                Keyboard.Focus(Stage);
+            });
+        }
+        else if (!focused)
+        {
+            _keyboardControlEnabled = false;
+        }
+        if (!focused && _manualWalkActive)
         {
             _scene?.StopManualAction();
-            _manualActionActive = false;
+            _walkRemainder = default;
             _manualWalkActive = false;
             Stage.InvalidateVisual();
         }
@@ -165,7 +194,7 @@ public partial class CharacterWindow : Window
         DispatchNextProposal();
     }
 
-    private void OnOpenAnimationStudio(object sender, RoutedEventArgs e) => AnimationStudioWindow.OpenOrActivate();
+    private void OnOpenAnimationStudio(object sender, RoutedEventArgs e) => MotionStudio.Open();
 
     private void DispatchNextProposal()
     {
@@ -180,9 +209,18 @@ public partial class CharacterWindow : Window
             {
                 _scene.SetExpression(action.Name);
             }
-            else if (action.Channel == BehaviorChannel.Body)
+            else if (action.Channel == BehaviorChannel.Body && !_manualWalkActive && _chosenAction == null)
             {
                 _scene.PlayBody(action.Name);
+                if (action.Name == "walk")
+                {
+                    // Four diagonals, two horizontal and two vertical directions.
+                    var axis = _reactionRandom.Next(4);
+                    var y = _reactionRandom.Next(2) == 0 ? -1 : 1;
+                    _walkHeading = new Vector(axis == 0 ? 0 : _scene.WalkDirection, axis == 1 ? 0 : y);
+                    _walkHeading.Normalize();
+                    _walkRemainder = default;
+                }
                 _activeBodyPriority = proposal.Priority;
                 _activeBodyInterruptible = proposal.Interruptible;
             }
@@ -209,19 +247,33 @@ public partial class CharacterWindow : Window
             }
         }
         _scene.Update(dt, lookX, lookY);
+        _studio.Update(_chosenAction ?? _scene.CurrentAction, dt);
+        if (!_scene.IsWalking || _userDragging) _velocity = default;
         if (_scene.IsWalking && !_userDragging)
         {
             var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             var bounds = DesktopScreens.GetWindowBounds(hwnd);
             var work = DesktopScreens.GetCurrentWorkArea(hwnd);
             var scale = DesktopScreens.GetDpiScale(hwnd);
-            var nextLeft = bounds.Left + (int)Math.Round(_scene.WalkDirection * 34 * scale * dt);
-            if (nextLeft < work.Left || nextLeft + bounds.Width > work.Right)
+            const double distancePerFrame = 1.75;
+            var target = _walkHeading * (distancePerFrame * _scene.WalkFrameRate * scale);
+            _velocity += (target - _velocity) * (1 - Math.Exp(-dt / .085));
+            var delta = _walkRemainder + _velocity * dt;
+            var dx = (int)Math.Round(delta.X);
+            var dy = (int)Math.Round(delta.Y);
+            _walkRemainder = new Vector(delta.X - dx, delta.Y - dy);
+            var left = Math.Clamp(bounds.Left + dx, work.Left, Math.Max(work.Left, work.Right - bounds.Width));
+            var top = Math.Clamp(bounds.Top + dy, work.Top, Math.Max(work.Top, work.Bottom - bounds.Height));
+            DesktopScreens.MoveTo(hwnd, left, top);
+            if (!_manualWalkActive)
             {
-                DesktopScreens.MoveTo(hwnd, Math.Clamp(nextLeft, work.Left, Math.Max(work.Left, work.Right - bounds.Width)), bounds.Top);
-                if (!_manualWalkActive) _scene.ReverseWalk();
+                if (left != bounds.Left + dx)
+                {
+                    _walkHeading.X *= -1;
+                    _scene.ReverseWalk();
+                }
+                if (top != bounds.Top + dy) _walkHeading.Y *= -1;
             }
-            else DesktopScreens.MoveTo(hwnd, nextLeft, bounds.Top);
         }
         var ambientAction = _scene.TakeAmbientAction();
         if (!_userDragging && ambientAction is { } name)
@@ -229,7 +281,7 @@ public partial class CharacterWindow : Window
             var channel = _scene.BodyClipNames.Contains(name) ? BehaviorChannel.Body : BehaviorChannel.Expression;
             var proposal = new BehaviorProposal(Guid.NewGuid(), Guid.NewGuid(), [new(channel, name)],
                 BehaviorPriority.Autonomous, Interruptible: true, $"ambient:{channel}:{name}",
-                TimeSpan.FromSeconds(channel == BehaviorChannel.Body ? 30 : 10), TimeSpan.FromSeconds(5));
+                TimeSpan.FromSeconds(name == "walk" ? 8 : channel == BehaviorChannel.Body ? 30 : 10), TimeSpan.FromSeconds(5));
             _behavior.Submit(proposal, now, out _);
         }
         DispatchNextProposal();
@@ -269,14 +321,17 @@ public partial class CharacterWindow : Window
             _scene?.SetWalkPaused(false);
             _scene?.SetFastRendering(false);
             if (_gestureWasDragged) SaveWindowPosition(hwnd);
+            else EnableKeyboardControl();
             DispatchPendingReaction();
             DispatchNextProposal();
-            if (!_mouseDown) _gestureWasDragged = false;
+            _mouseDown = false;
+            _gestureWasDragged = false;
             return IntPtr.Zero;
         }
         if (message == WmCancelMode)
         {
             var wasDragged = _gestureWasDragged;
+            var wasMouseDown = _mouseDown;
             _moveLoopActive = false;
             _userDragging = false;
             _mouseDown = false;
@@ -285,6 +340,7 @@ public partial class CharacterWindow : Window
             _scene?.SetWalkPaused(false);
             _scene?.SetFastRendering(false);
             if (wasDragged) SaveWindowPosition(hwnd);
+            else if (wasMouseDown) EnableKeyboardControl();
             return IntPtr.Zero;
         }
         if (message == WmDisplayChange || message == WmDpiChanged)
@@ -315,6 +371,15 @@ public partial class CharacterWindow : Window
             Dispatcher.BeginInvoke(() =>
             {
                 if (ContextMenu is null) return;
+                CustomActions.Items.Clear();
+                foreach (var state in MotionStudio.States)
+                {
+                    if (state!="Idle" && !_studio.Has(state)) continue;
+                    var item = new System.Windows.Controls.MenuItem { Header=state };
+                    item.Click += (_,_) => { _scene?.ClearBodyAction(); _manualWalkActive=false;
+                        _chosenAction=state=="Idle"?null:state; };
+                    CustomActions.Items.Add(item);
+                }
                 ContextMenu.PlacementTarget = Stage;
                 ContextMenu.IsOpen = true;
             });
@@ -364,8 +429,7 @@ public partial class CharacterWindow : Window
                     }
                     else
                     {
-                        _keyboardControlEnabled = true;
-                        Dispatcher.BeginInvoke(() => { Stage.Focus(); Keyboard.Focus(Stage); });
+                        EnableKeyboardControl();
                         QueueInteractionReaction(BehaviorChannel.Body, "tilt", BehaviorPriority.UserRequested, "mouse-click");
                         if (GetCursorPos(out var releasedAt)) _lastClickPoint = releasedAt;
                         else _lastClickPoint = _mouseDownPoint;
@@ -391,8 +455,20 @@ public partial class CharacterWindow : Window
         var characterY = (local.Y - offsetY) / scale;
 
         handled = true;
-        var hit = _scene?.HitTest(characterX, characterY) == true;
+        var hit = _scene != null && _studio.HitTest(_scene,characterX,characterY);
         return new IntPtr(hit ? HtCaption : HtTransparent);
+    }
+
+    private void EnableKeyboardControl()
+    {
+        _keyboardControlEnabled = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!IsActive) Activate();
+            Focus();
+            Stage.Focus();
+            Keyboard.Focus(Stage);
+        });
     }
 
     private void QueueInteractionReaction(BehaviorChannel channel, string action, BehaviorPriority priority, string cooldownKey)
@@ -491,7 +567,7 @@ public partial class CharacterWindow : Window
             ssCanvas.Save();
             ssCanvas.Translate(ssOffsetX, ssOffsetY);
             ssCanvas.Scale(ssScale);
-            _scene.Draw(ssCanvas);
+            _studio.Draw(ssCanvas,_scene);
             ssCanvas.Restore();
             ssCanvas.Flush();
 
@@ -507,7 +583,7 @@ public partial class CharacterWindow : Window
         canvas.Save();
         canvas.Translate(offsetX, offsetY);
         canvas.Scale(scale);
-        _scene.Draw(canvas);
+        _studio.Draw(canvas,_scene);
         canvas.Restore();
     }
 
@@ -518,6 +594,7 @@ public partial class CharacterWindow : Window
         _behavior?.SetOffline();
         _supersampleSurface?.Dispose();
         _supersampleSurface = null;
+        _studio.Dispose();
         _scene?.Dispose();
         base.OnClosed(e);
     }

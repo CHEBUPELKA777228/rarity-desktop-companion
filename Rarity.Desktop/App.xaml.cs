@@ -12,6 +12,6 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
         if (e.Args.Contains("--studio", StringComparer.OrdinalIgnoreCase))
-            window.Dispatcher.BeginInvoke(global::Rarity.Desktop.Windows.AnimationStudioWindow.OpenOrActivate, DispatcherPriority.Loaded);
+            window.Dispatcher.BeginInvoke(global::Rarity.Desktop.Windows.MotionStudio.Open, DispatcherPriority.Loaded);
     }
 }

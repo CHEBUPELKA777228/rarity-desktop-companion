@@ -7,7 +7,8 @@
         Width="260" Height="325" Title="Rarity Desktop Companion">
   <Window.ContextMenu>
     <ContextMenu>
-      <MenuItem Header="Animation Studio…  (Ctrl+Shift+A)" Click="OnOpenAnimationStudio" />
+      <MenuItem x:Name="CustomActions" Header="Действия"/>
+      <MenuItem Header="Студия анимации…  (Ctrl+Shift+A)" Click="OnOpenAnimationStudio" />
     </ContextMenu>
   </Window.ContextMenu>
   <skia:SKElement x:Name="Stage" Focusable="True" PaintSurface="OnPaintSurface" />

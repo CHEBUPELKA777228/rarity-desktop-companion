@@ -16,6 +16,7 @@ public partial class TestPreviewWindow : Window
 {
     private static readonly string[] StandardStates = ["Idle", "Walk", "Sleep", "Sit", "Lie Down", "Interact", "Dance", "Talk"];
     private readonly CharacterScene _scene;
+    private readonly StudioActions _studio;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly Dictionary<string, StateSequence> _sequences = new(StringComparer.OrdinalIgnoreCase);
@@ -31,6 +32,7 @@ public partial class TestPreviewWindow : Window
     {
         InitializeComponent();
         _scene = CharacterScene.Load(characterRoot);
+        _studio = new(Path.GetFileName(characterRoot));
         LoadImportedSequences(Path.GetFileName(characterRoot));
         BuildActionButtons();
         Loaded += (_, _) =>
@@ -40,7 +42,7 @@ public partial class TestPreviewWindow : Window
             _timer.Start();
             _initialized = true;
         };
-        Closed += (_, _) => { _timer.Stop(); foreach (var sequence in _sequences.Values) sequence.Dispose(); _scene.Dispose(); };
+        Closed += (_, _) => { _timer.Stop(); foreach (var sequence in _sequences.Values) sequence.Dispose(); _studio.Dispose(); _scene.Dispose(); };
         _timer.Tick += OnTick;
     }
 
@@ -82,7 +84,7 @@ public partial class TestPreviewWindow : Window
         foreach (var state in states)
         {
             var supported = state.Equals("Idle", StringComparison.OrdinalIgnoreCase) ||
-                            _sequences.ContainsKey(state) || ResolveBodyClip(state) is not null;
+                            _studio.Has(state) || _sequences.ContainsKey(state) || ResolveBodyClip(state) is not null;
             var button = new Button
             {
                 Content = state, IsEnabled = supported, Padding = new Thickness(10, 6, 10, 6),
@@ -112,7 +114,8 @@ public partial class TestPreviewWindow : Window
     {
         _state = state;
         _frame = 0;
-        _activeSequence = _sequences.GetValueOrDefault(state);
+        _activeSequence = _studio.Has(state) ? null : _sequences.GetValueOrDefault(state);
+        _studio.Update(state,0);
         var bodyClip = ResolveBodyClip(state);
         if (_activeSequence is null)
         {
@@ -123,7 +126,7 @@ public partial class TestPreviewWindow : Window
         _direction = 1;
         if (state.Equals("Walk", StringComparison.OrdinalIgnoreCase) && _activeSequence is null && _scene.WalkDirection < 0)
             _scene.ReverseWalk();
-        Status.Text = _activeSequence is not null ? $"{state} · импортированный клип" :
+        Status.Text = _studio.Has(state) ? $"{state} � сохранено в студии" : _activeSequence is not null ? $"{state} · импортированный клип" :
             bodyClip is not null ? $"{state} · анимация проекта" : "Idle · базовая поза";
         Stage.InvalidateVisual();
     }
@@ -160,6 +163,7 @@ public partial class TestPreviewWindow : Window
             lookX = Math.Clamp((pointer.X / Stage.ActualWidth - .5) * 2, -1, 1);
             lookY = Math.Clamp((pointer.Y / Stage.ActualHeight - .5) * 2, -1, 1);
         }
+        _studio.Update(_state,dt);
         _scene.Update(dt, lookX, lookY);
         Stage.InvalidateVisual();
     }
@@ -181,7 +185,7 @@ public partial class TestPreviewWindow : Window
         canvas.Translate(x, y);
         canvas.Scale(scale);
         if (_activeSequence is { Frames.Count: > 0 } sequence) sequence.Frames[Math.Clamp(_frame, 0, sequence.Frames.Count - 1)].Draw(canvas, _scene.Width, _scene.Height);
-        else _scene.Draw(canvas);
+        else _studio.Draw(canvas,_scene);
         canvas.Restore();
     }
 

@@ -20,7 +20,8 @@
     {
       "id": "tail1",
       "z": 1,
-      "motion": "breath_tail"
+      "motion": "breath_tail",
+      "pivot": [492, 309]
     },
     {
       "id": "body2",
@@ -30,7 +31,8 @@
     {
       "id": "mane3",
       "z": 3,
-      "motion": "breath_mane"
+      "motion": "breath_mane",
+      "pivot": [408, 237]
     },
     {
       "id": "body4",
@@ -40,7 +42,8 @@
     {
       "id": "mane5",
       "z": 5,
-      "motion": "breath_mane"
+      "motion": "breath_mane",
+      "pivot": [408, 237]
     },
     {
       "id": "head6",
@@ -50,7 +53,8 @@
     {
       "id": "mane7",
       "z": 7,
-      "motion": "breath_mane"
+      "motion": "breath_mane",
+      "pivot": [408, 237]
     },
     {
       "id": "head8",
@@ -64,7 +68,8 @@
     {
       "id": "mane10",
       "z": 10,
-      "motion": "breath_mane"
+      "motion": "breath_mane",
+      "pivot": [408, 237]
     }
   ],
   "frames": [
