@@ -1,0 +1,384 @@
+{
+  "source_canvas": [
+    864,
+    486
+  ],
+  "frame_rate": 8,
+  "loop": true,
+  "stage_transform": {
+    "scale": 0.964,
+    "offset": [
+      -179,
+      -57
+    ]
+  },
+  "layers": [
+    {
+      "id": "still0",
+      "z": 0
+    },
+    {
+      "id": "tail1",
+      "z": 1,
+      "motion": "breath_tail"
+    },
+    {
+      "id": "body2",
+      "z": 2,
+      "motion": "breath_body"
+    },
+    {
+      "id": "mane3",
+      "z": 3,
+      "motion": "breath_mane"
+    },
+    {
+      "id": "body4",
+      "z": 4,
+      "motion": "breath_body"
+    },
+    {
+      "id": "mane5",
+      "z": 5,
+      "motion": "breath_mane"
+    },
+    {
+      "id": "head6",
+      "z": 6,
+      "motion": "breath_head"
+    },
+    {
+      "id": "mane7",
+      "z": 7,
+      "motion": "breath_mane"
+    },
+    {
+      "id": "head8",
+      "z": 8,
+      "motion": "breath_head"
+    },
+    {
+      "id": "still9",
+      "z": 9
+    },
+    {
+      "id": "mane10",
+      "z": 10,
+      "motion": "breath_mane"
+    }
+  ],
+  "frames": [
+    {
+      "still0": "breathing/frame-0001-still0.svg",
+      "tail1": "breathing/frame-0001-tail1.svg",
+      "body2": "breathing/frame-0001-body2.svg",
+      "mane3": "breathing/frame-0001-mane3.svg",
+      "body4": "breathing/frame-0001-body4.svg",
+      "mane5": "breathing/frame-0001-mane5.svg",
+      "head6": "breathing/frame-0001-head6.svg",
+      "mane7": "breathing/frame-0001-mane7.svg",
+      "head8": "breathing/frame-0001-head8.svg",
+      "still9": "breathing/frame-0001-still9.svg",
+      "mane10": "breathing/frame-0001-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0002-still0.svg",
+      "tail1": "breathing/frame-0002-tail1.svg",
+      "body2": "breathing/frame-0002-body2.svg",
+      "mane3": "breathing/frame-0002-mane3.svg",
+      "body4": "breathing/frame-0002-body4.svg",
+      "mane5": "breathing/frame-0002-mane5.svg",
+      "head6": "breathing/frame-0002-head6.svg",
+      "mane7": "breathing/frame-0002-mane7.svg",
+      "head8": "breathing/frame-0002-head8.svg",
+      "still9": "breathing/frame-0002-still9.svg",
+      "mane10": "breathing/frame-0002-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0003-still0.svg",
+      "tail1": "breathing/frame-0003-tail1.svg",
+      "body2": "breathing/frame-0003-body2.svg",
+      "mane3": "breathing/frame-0003-mane3.svg",
+      "body4": "breathing/frame-0003-body4.svg",
+      "mane5": "breathing/frame-0003-mane5.svg",
+      "head6": "breathing/frame-0003-head6.svg",
+      "mane7": "breathing/frame-0003-mane7.svg",
+      "head8": "breathing/frame-0003-head8.svg",
+      "still9": "breathing/frame-0003-still9.svg",
+      "mane10": "breathing/frame-0003-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0004-still0.svg",
+      "tail1": "breathing/frame-0004-tail1.svg",
+      "body2": "breathing/frame-0004-body2.svg",
+      "mane3": "breathing/frame-0004-mane3.svg",
+      "body4": "breathing/frame-0004-body4.svg",
+      "mane5": "breathing/frame-0004-mane5.svg",
+      "head6": "breathing/frame-0004-head6.svg",
+      "mane7": "breathing/frame-0004-mane7.svg",
+      "head8": "breathing/frame-0004-head8.svg",
+      "still9": "breathing/frame-0004-still9.svg",
+      "mane10": "breathing/frame-0004-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0005-still0.svg",
+      "tail1": "breathing/frame-0005-tail1.svg",
+      "body2": "breathing/frame-0005-body2.svg",
+      "mane3": "breathing/frame-0005-mane3.svg",
+      "body4": "breathing/frame-0005-body4.svg",
+      "mane5": "breathing/frame-0005-mane5.svg",
+      "head6": "breathing/frame-0005-head6.svg",
+      "mane7": "breathing/frame-0005-mane7.svg",
+      "head8": "breathing/frame-0005-head8.svg",
+      "still9": "breathing/frame-0005-still9.svg",
+      "mane10": "breathing/frame-0005-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0006-still0.svg",
+      "tail1": "breathing/frame-0006-tail1.svg",
+      "body2": "breathing/frame-0006-body2.svg",
+      "mane3": "breathing/frame-0006-mane3.svg",
+      "body4": "breathing/frame-0006-body4.svg",
+      "mane5": "breathing/frame-0006-mane5.svg",
+      "head6": "breathing/frame-0006-head6.svg",
+      "mane7": "breathing/frame-0006-mane7.svg",
+      "head8": "breathing/frame-0006-head8.svg",
+      "still9": "breathing/frame-0006-still9.svg",
+      "mane10": "breathing/frame-0006-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0007-still0.svg",
+      "tail1": "breathing/frame-0007-tail1.svg",
+      "body2": "breathing/frame-0007-body2.svg",
+      "mane3": "breathing/frame-0007-mane3.svg",
+      "body4": "breathing/frame-0007-body4.svg",
+      "mane5": "breathing/frame-0007-mane5.svg",
+      "head6": "breathing/frame-0007-head6.svg",
+      "mane7": "breathing/frame-0007-mane7.svg",
+      "head8": "breathing/frame-0007-head8.svg",
+      "still9": "breathing/frame-0007-still9.svg",
+      "mane10": "breathing/frame-0007-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0008-still0.svg",
+      "tail1": "breathing/frame-0008-tail1.svg",
+      "body2": "breathing/frame-0008-body2.svg",
+      "mane3": "breathing/frame-0008-mane3.svg",
+      "body4": "breathing/frame-0008-body4.svg",
+      "mane5": "breathing/frame-0008-mane5.svg",
+      "head6": "breathing/frame-0008-head6.svg",
+      "mane7": "breathing/frame-0008-mane7.svg",
+      "head8": "breathing/frame-0008-head8.svg",
+      "still9": "breathing/frame-0008-still9.svg",
+      "mane10": "breathing/frame-0008-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0009-still0.svg",
+      "tail1": "breathing/frame-0009-tail1.svg",
+      "body2": "breathing/frame-0009-body2.svg",
+      "mane3": "breathing/frame-0009-mane3.svg",
+      "body4": "breathing/frame-0009-body4.svg",
+      "mane5": "breathing/frame-0009-mane5.svg",
+      "head6": "breathing/frame-0009-head6.svg",
+      "mane7": "breathing/frame-0009-mane7.svg",
+      "head8": "breathing/frame-0009-head8.svg",
+      "still9": "breathing/frame-0009-still9.svg",
+      "mane10": "breathing/frame-0009-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0010-still0.svg",
+      "tail1": "breathing/frame-0010-tail1.svg",
+      "body2": "breathing/frame-0010-body2.svg",
+      "mane3": "breathing/frame-0010-mane3.svg",
+      "body4": "breathing/frame-0010-body4.svg",
+      "mane5": "breathing/frame-0010-mane5.svg",
+      "head6": "breathing/frame-0010-head6.svg",
+      "mane7": "breathing/frame-0010-mane7.svg",
+      "head8": "breathing/frame-0010-head8.svg",
+      "still9": "breathing/frame-0010-still9.svg",
+      "mane10": "breathing/frame-0010-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0011-still0.svg",
+      "tail1": "breathing/frame-0011-tail1.svg",
+      "body2": "breathing/frame-0011-body2.svg",
+      "mane3": "breathing/frame-0011-mane3.svg",
+      "body4": "breathing/frame-0011-body4.svg",
+      "mane5": "breathing/frame-0011-mane5.svg",
+      "head6": "breathing/frame-0011-head6.svg",
+      "mane7": "breathing/frame-0011-mane7.svg",
+      "head8": "breathing/frame-0011-head8.svg",
+      "still9": "breathing/frame-0011-still9.svg",
+      "mane10": "breathing/frame-0011-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0012-still0.svg",
+      "tail1": "breathing/frame-0012-tail1.svg",
+      "body2": "breathing/frame-0012-body2.svg",
+      "mane3": "breathing/frame-0012-mane3.svg",
+      "body4": "breathing/frame-0012-body4.svg",
+      "mane5": "breathing/frame-0012-mane5.svg",
+      "head6": "breathing/frame-0012-head6.svg",
+      "mane7": "breathing/frame-0012-mane7.svg",
+      "head8": "breathing/frame-0012-head8.svg",
+      "still9": "breathing/frame-0012-still9.svg",
+      "mane10": "breathing/frame-0012-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0013-still0.svg",
+      "tail1": "breathing/frame-0013-tail1.svg",
+      "body2": "breathing/frame-0013-body2.svg",
+      "mane3": "breathing/frame-0013-mane3.svg",
+      "body4": "breathing/frame-0013-body4.svg",
+      "mane5": "breathing/frame-0013-mane5.svg",
+      "head6": "breathing/frame-0013-head6.svg",
+      "mane7": "breathing/frame-0013-mane7.svg",
+      "head8": "breathing/frame-0013-head8.svg",
+      "still9": "breathing/frame-0013-still9.svg",
+      "mane10": "breathing/frame-0013-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0014-still0.svg",
+      "tail1": "breathing/frame-0014-tail1.svg",
+      "body2": "breathing/frame-0014-body2.svg",
+      "mane3": "breathing/frame-0014-mane3.svg",
+      "body4": "breathing/frame-0014-body4.svg",
+      "mane5": "breathing/frame-0014-mane5.svg",
+      "head6": "breathing/frame-0014-head6.svg",
+      "mane7": "breathing/frame-0014-mane7.svg",
+      "head8": "breathing/frame-0014-head8.svg",
+      "still9": "breathing/frame-0014-still9.svg",
+      "mane10": "breathing/frame-0014-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0015-still0.svg",
+      "tail1": "breathing/frame-0015-tail1.svg",
+      "body2": "breathing/frame-0015-body2.svg",
+      "mane3": "breathing/frame-0015-mane3.svg",
+      "body4": "breathing/frame-0015-body4.svg",
+      "mane5": "breathing/frame-0015-mane5.svg",
+      "head6": "breathing/frame-0015-head6.svg",
+      "mane7": "breathing/frame-0015-mane7.svg",
+      "head8": "breathing/frame-0015-head8.svg",
+      "still9": "breathing/frame-0015-still9.svg",
+      "mane10": "breathing/frame-0015-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0016-still0.svg",
+      "tail1": "breathing/frame-0016-tail1.svg",
+      "body2": "breathing/frame-0016-body2.svg",
+      "mane3": "breathing/frame-0016-mane3.svg",
+      "body4": "breathing/frame-0016-body4.svg",
+      "mane5": "breathing/frame-0016-mane5.svg",
+      "head6": "breathing/frame-0016-head6.svg",
+      "mane7": "breathing/frame-0016-mane7.svg",
+      "head8": "breathing/frame-0016-head8.svg",
+      "still9": "breathing/frame-0016-still9.svg",
+      "mane10": "breathing/frame-0016-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0017-still0.svg",
+      "tail1": "breathing/frame-0017-tail1.svg",
+      "body2": "breathing/frame-0017-body2.svg",
+      "mane3": "breathing/frame-0017-mane3.svg",
+      "body4": "breathing/frame-0017-body4.svg",
+      "mane5": "breathing/frame-0017-mane5.svg",
+      "head6": "breathing/frame-0017-head6.svg",
+      "mane7": "breathing/frame-0017-mane7.svg",
+      "head8": "breathing/frame-0017-head8.svg",
+      "still9": "breathing/frame-0017-still9.svg",
+      "mane10": "breathing/frame-0017-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0018-still0.svg",
+      "tail1": "breathing/frame-0018-tail1.svg",
+      "body2": "breathing/frame-0018-body2.svg",
+      "mane3": "breathing/frame-0018-mane3.svg",
+      "body4": "breathing/frame-0018-body4.svg",
+      "mane5": "breathing/frame-0018-mane5.svg",
+      "head6": "breathing/frame-0018-head6.svg",
+      "mane7": "breathing/frame-0018-mane7.svg",
+      "head8": "breathing/frame-0018-head8.svg",
+      "still9": "breathing/frame-0018-still9.svg",
+      "mane10": "breathing/frame-0018-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0019-still0.svg",
+      "tail1": "breathing/frame-0019-tail1.svg",
+      "body2": "breathing/frame-0019-body2.svg",
+      "mane3": "breathing/frame-0019-mane3.svg",
+      "body4": "breathing/frame-0019-body4.svg",
+      "mane5": "breathing/frame-0019-mane5.svg",
+      "head6": "breathing/frame-0019-head6.svg",
+      "mane7": "breathing/frame-0019-mane7.svg",
+      "head8": "breathing/frame-0019-head8.svg",
+      "still9": "breathing/frame-0019-still9.svg",
+      "mane10": "breathing/frame-0019-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0020-still0.svg",
+      "tail1": "breathing/frame-0020-tail1.svg",
+      "body2": "breathing/frame-0020-body2.svg",
+      "mane3": "breathing/frame-0020-mane3.svg",
+      "body4": "breathing/frame-0020-body4.svg",
+      "mane5": "breathing/frame-0020-mane5.svg",
+      "head6": "breathing/frame-0020-head6.svg",
+      "mane7": "breathing/frame-0020-mane7.svg",
+      "head8": "breathing/frame-0020-head8.svg",
+      "still9": "breathing/frame-0020-still9.svg",
+      "mane10": "breathing/frame-0020-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0021-still0.svg",
+      "tail1": "breathing/frame-0021-tail1.svg",
+      "body2": "breathing/frame-0021-body2.svg",
+      "mane3": "breathing/frame-0021-mane3.svg",
+      "body4": "breathing/frame-0021-body4.svg",
+      "mane5": "breathing/frame-0021-mane5.svg",
+      "head6": "breathing/frame-0021-head6.svg",
+      "mane7": "breathing/frame-0021-mane7.svg",
+      "head8": "breathing/frame-0021-head8.svg",
+      "still9": "breathing/frame-0021-still9.svg",
+      "mane10": "breathing/frame-0021-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0022-still0.svg",
+      "tail1": "breathing/frame-0022-tail1.svg",
+      "body2": "breathing/frame-0022-body2.svg",
+      "mane3": "breathing/frame-0022-mane3.svg",
+      "body4": "breathing/frame-0022-body4.svg",
+      "mane5": "breathing/frame-0022-mane5.svg",
+      "head6": "breathing/frame-0022-head6.svg",
+      "mane7": "breathing/frame-0022-mane7.svg",
+      "head8": "breathing/frame-0022-head8.svg",
+      "still9": "breathing/frame-0022-still9.svg",
+      "mane10": "breathing/frame-0022-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0023-still0.svg",
+      "tail1": "breathing/frame-0023-tail1.svg",
+      "body2": "breathing/frame-0023-body2.svg",
+      "mane3": "breathing/frame-0023-mane3.svg",
+      "body4": "breathing/frame-0023-body4.svg",
+      "mane5": "breathing/frame-0023-mane5.svg",
+      "head6": "breathing/frame-0023-head6.svg",
+      "mane7": "breathing/frame-0023-mane7.svg",
+      "head8": "breathing/frame-0023-head8.svg",
+      "still9": "breathing/frame-0023-still9.svg",
+      "mane10": "breathing/frame-0023-mane10.svg"
+    },
+    {
+      "still0": "breathing/frame-0024-still0.svg",
+      "tail1": "breathing/frame-0024-tail1.svg",
+      "body2": "breathing/frame-0024-body2.svg",
+      "mane3": "breathing/frame-0024-mane3.svg",
+      "body4": "breathing/frame-0024-body4.svg",
+      "mane5": "breathing/frame-0024-mane5.svg",
+      "head6": "breathing/frame-0024-head6.svg",
+      "mane7": "breathing/frame-0024-mane7.svg",
+      "head8": "breathing/frame-0024-head8.svg",
+      "still9": "breathing/frame-0024-still9.svg",
+      "mane10": "breathing/frame-0024-mane10.svg"
+    }
+  ]
+}

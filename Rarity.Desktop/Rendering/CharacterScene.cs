@@ -488,7 +488,7 @@ internal sealed class CharacterScene : IDisposable
             canvas.Translate(animation.OffsetX, animation.OffsetY);
             canvas.Scale((float)animation.Scale);
             canvas.Translate(layer.OffsetX, layer.OffsetY);
-            if (layer.Motion == "pupil") canvas.Translate((float)pose.X, (float)pose.Y);
+            canvas.Translate((float)pose.X, (float)pose.Y);
             if (pose.RotationDegrees != 0 || pose.ScaleX != 1 || pose.ScaleY != 1)
             {
                 canvas.Translate(layer.PivotX, layer.PivotY);

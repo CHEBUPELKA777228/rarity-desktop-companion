@@ -369,7 +369,7 @@
   },
   "animate_walk": "animations/walk_new_folder/manifest.json",
   "walk_directions": {
-    "left": "animations/walk1/manifest.json",
-    "right": "animations/walk2/manifest.json"
+    "left": "animations/walk1/breathing.json",
+    "right": "animations/walk2/breathing.json"
   }
 }

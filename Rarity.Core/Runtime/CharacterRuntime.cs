@@ -200,7 +200,17 @@ public sealed class CharacterRuntime
         Set("body", "scale_y", 1 + .018 * breathe);
         Set("body", "y", -.8 * breathe);
         Set("neck", "scale_y", 1 + .006 * breathe);
-        Set("idle_body", "scale_y", 1 + .014 * breathe);
+        var trailingBreath = Math.Sin((_time - .18) * Math.Tau / 4.3);
+        var headLift = -1.8 * breathe;
+        var maneLift = headLift - .55 * trailingBreath;
+        Set("breath_head", "y", headLift);
+        Set("breath_mane", "y", maneLift);
+        Set("breath_tail", "y", -1.45 * trailingBreath);
+        Set("breath_body", "y", -.45 * breathe);
+        Set("idle_mane_back", "y", maneLift);
+        Set("idle_mane_front", "y", maneLift);
+        Set("idle_tail", "y", -1.45 * trailingBreath);
+        Set("idle_body", "scale_y", 1 + .006 * breathe);
         Set("idle_body", "y", -.65 * breathe);
         Set("idle_neck", "scale_y", 1 + .006 * breathe);
         Set("idle_neck", "y", -.35 * breathe);

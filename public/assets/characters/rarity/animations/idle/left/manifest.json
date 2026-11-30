@@ -164,6 +164,7 @@
     },
     {
       "id": "head",
+      "motion": "breath_head",
       "z": 100,
       "pivot": [
         0,
