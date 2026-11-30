@@ -1,0 +1,52 @@
+{
+  "source": "Downloads/mlp209_178_1 XFL",
+  "source_symbol": "~RY*Character",
+  "source_frame": 100,
+  "source_pose": "four-legged 3/4 idle stance",
+  "canvas": [600, 600],
+  "coordinate_space": "XFL symbol coordinates exported to a centered 600x600 SVG canvas",
+  "head_attachment": {
+    "neck_offset": [-24, 0],
+    "head_and_rear_mane_offset": [-76, 0],
+    "head_pivot": [348, 312],
+    "description": "The composed head is attached to the front side of the neck, not centered over the torso."
+  },
+  "layers": [
+    { "node": "shadow", "timeline_order": 0, "source_symbol": "RY*Shadow" },
+    { "node": "tail", "timeline_order": 1, "source_symbol": "RY*Tail" },
+    { "node": "hind_leg_far", "timeline_order": 2, "source_symbol": "RY*HindLeg_3-4rear" },
+    { "node": "front_leg_far", "timeline_order": 3, "source_symbol": "RY*FrontLeg_3-4rear" },
+    { "node": "body", "timeline_order": 4, "source_symbol": "RY*Torso" },
+    { "node": "mane_back", "timeline_order": 5, "source_symbol": "RY*Mane" },
+    { "node": "neck", "timeline_order": 6, "source_symbol": "RY*Neck" },
+    { "node": "hind_leg_near", "timeline_order": 7, "source_symbol": "RY*HindLeg_3-4" },
+    { "node": "body_overlap", "timeline_order": 8, "source_symbol": "RY*Torso(overlap)" },
+    { "node": "front_leg_near", "timeline_order": 9, "source_symbol": "RY*FrontLeg_3-4" },
+    { "node": "head_back", "timeline_order": 10, "source_symbol": "~RY*Head layers 0-6" },
+    { "node": "lid", "timeline_order": 11, "source_symbol": "RY*Blink_3-4" },
+    { "node": "lid_r", "timeline_order": 12, "source_symbol": "RY*Blink_3-4rear" },
+    { "node": "head_front", "timeline_order": 13, "source_symbol": "~RY*Head layers 9-15" },
+    { "node": "mane_front", "timeline_order": 14, "source_symbol": "RY*ManeBit1-5" }
+  ],
+  "export": "The idle pose remains in standalone vector SVGs. The leg gait and blink are exported as transparent PNG sequences from the original Animate library symbols; runtime only needs the exported frames.",
+  "source_animations": {
+    "walk": {
+      "frame_rate": 8,
+      "cycle_frames": 7,
+      "symbols": {
+        "front_leg_near": "RY*FrontLeg_3-4",
+        "front_leg_far": "RY*FrontLeg_3-4rear",
+        "hind_leg_near": "RY*HindLeg_3-4",
+        "hind_leg_far": "RY*HindLeg_3-4rear"
+      }
+    },
+    "blink": {
+      "frame_rate": 24,
+      "frames": [1, 11, 21, 31, 101],
+      "symbols": {
+        "lid": "RY*Blink_3-4",
+        "lid_r": "RY*Blink_3-4rear"
+      }
+    }
+  }
+}

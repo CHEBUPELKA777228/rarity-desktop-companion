@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "id": "rarity-xfl",
+  "canvas": {
+    "width": 600,
+    "height": 600
+  },
+  "nodes": [
+    {
+      "id": "root",
+      "parent": null,
+      "pivot": [
+        300,
+        300
+      ]
+    },
+    {
+      "id": "shadow",
+      "parent": "root",
+      "pivot": [
+        300,
+        300
+      ],
+      "z": 0,
+      "layer": {
+        "src": "layers/shadow.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "tail",
+      "parent": "body",
+      "pivot": [
+        321,
+        302
+      ],
+      "z": 10,
+      "layer": {
+        "src": "layers/tail.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "hind_leg_far",
+      "parent": "body",
+      "pivot": [
+        299,
+        309
+      ],
+      "z": 20,
+      "layer": {
+        "src": "layers/hind_leg_far.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "front_leg_far",
+      "parent": "body",
+      "pivot": [
+        252,
+        349
+      ],
+      "z": 70,
+      "layer": {
+        "src": "layers/front_leg_far.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "body",
+      "parent": "root",
+      "pivot": [
+        280,
+        328
+      ],
+      "z": 40,
+      "layer": {
+        "src": "layers/body.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "mane_back",
+      "parent": "neck",
+      "pivot": [
+        277,
+        251
+      ],
+      "z": 50,
+      "layer": {
+        "src": "layers/mane_back.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "neck",
+      "parent": "body",
+      "pivot": [
+        274,
+        313
+      ],
+      "z": 60,
+      "layer": {
+        "src": "layers/neck.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "hind_leg_near",
+      "parent": "body",
+      "pivot": [
+        314,
+        306
+      ],
+      "z": 30,
+      "layer": {
+        "src": "layers/hind_leg_near.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "body_overlap",
+      "parent": "body",
+      "pivot": [
+        302,
+        339
+      ],
+      "z": 90,
+      "layer": {
+        "src": "layers/body_overlap.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "front_leg_near",
+      "parent": "body",
+      "pivot": [
+        272,
+        352
+      ],
+      "z": 80,
+      "layer": {
+        "src": "layers/front_leg_near.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "head",
+      "parent": "neck",
+      "pivot": [
+        348,
+        312
+      ],
+      "offset": [
+        -76,
+        0
+      ],
+      "z": 100
+    },
+    {
+      "id": "head_back",
+      "parent": "head",
+      "pivot": [
+        225,
+        256
+      ],
+      "z": 101,
+      "layer": {
+        "src": "layers/head_back.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "lid",
+      "parent": "head",
+      "pivot": [
+        197,
+        249
+      ],
+      "z": 102,
+      "layer": {
+        "src": "layers/lid.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "lid_r",
+      "parent": "head",
+      "pivot": [
+        253,
+        250
+      ],
+      "z": 103,
+      "layer": {
+        "src": "layers/lid_r.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "head_front",
+      "parent": "head",
+      "pivot": [
+        225,
+        256
+      ],
+      "z": 110,
+      "layer": {
+        "src": "layers/head_front.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "mane_front",
+      "parent": "head",
+      "pivot": [
+        270,
+        234
+      ],
+      "z": 100,
+      "layer": {
+        "src": "layers/mane_front.svg",
+        "origin": [
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "clips": {
+    "tilt": "clips/tilt.json",
+    "perk": "clips/perk.json",
+    "settle": "clips/settle.json",
+    "walk": "clips/walk.json"
+  },
+  "idle_directions": {
+    "left": "animations/idle/left/manifest.json",
+    "right": "animations/idle/right/manifest.json"
+  },
+  "expressions": "expressions.json",
+  "default_expression": "neutral",
+  "blink": {
+    "interval_ms": [
+      3000,
+      7000
+    ],
+    "duration_ms": [
+      120,
+      180
+    ],
+    "double_chance": 0.15,
+    "targets": [
+      {
+        "node": "lid",
+        "prop": "scale_y",
+        "open": 1,
+        "closed": 0.02
+      },
+      {
+        "node": "lid_r",
+        "prop": "scale_y",
+        "open": 1,
+        "closed": 0.02
+      }
+    ]
+  },
+  "gaze": {
+    "interval_ms": [
+      2000,
+      6000
+    ],
+    "amplitude": 0.6,
+    "smoothing_ms": 80,
+    "targets": [
+      {
+        "node": "head",
+        "prop": "rotation_deg",
+        "range": [
+          5.5,
+          1.4
+        ]
+      }
+    ]
+  },
+  "source_animations": {
+    "walk": {
+      "cycle_frames": 24,
+      "frame_rate": 24,
+      "nodes": {}
+    },
+    "blink": {
+      "duration_ms": 250,
+      "nodes": {
+        "lid": {
+          "pattern": "animations/blink_3_4-*.png",
+          "frames": [
+            1,
+            11,
+            21,
+            31,
+            101
+          ],
+          "origin": [
+            231,
+            260
+          ]
+        },
+        "lid_r": {
+          "pattern": "animations/blink_3_4_far-*.png",
+          "frames": [
+            1,
+            11,
+            21,
+            31,
+            101
+          ],
+          "origin": [
+            288,
+            258
+          ]
+        }
+      }
+    }
+  },
+  "hit": {
+    "alpha_threshold": 16,
+    "mask_max_size": 256
+  },
+  "animate_walk": "animations/walk_new_folder/manifest.json"
+}

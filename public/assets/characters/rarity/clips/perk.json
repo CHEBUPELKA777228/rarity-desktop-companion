@@ -1,0 +1,25 @@
+{
+  "duration_ms": 800,
+  "loop": false,
+  "tracks": [
+    {
+      "node": "head",
+      "prop": "y",
+      "keys": [
+        { "t": 0, "v": 0 },
+        { "t": 180, "v": -3, "ease": "sine_in_out" },
+        { "t": 500, "v": -2, "ease": "sine_in_out" },
+        { "t": 800, "v": 0 }
+      ]
+    },
+    {
+      "node": "head",
+      "prop": "rotation_deg",
+      "keys": [
+        { "t": 0, "v": 0 },
+        { "t": 250, "v": -2, "ease": "sine_in_out" },
+        { "t": 800, "v": 0 }
+      ]
+    }
+  ]
+}

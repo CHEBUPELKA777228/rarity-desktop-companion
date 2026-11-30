@@ -1,0 +1,643 @@
+using System.IO;
+using System.Text.Json;
+using Rarity.Core.Runtime;
+using SkiaSharp;
+using Svg.Skia;
+
+namespace Rarity.Desktop.Rendering;
+
+public sealed record WalkLayerSettings(string Id, int Z, int OffsetX, int OffsetY)
+{
+    public string DisplayName => $"{Id}    ·    z {Z}";
+}
+
+internal sealed class CharacterScene : IDisposable
+{
+    private readonly List<CharacterNode> _nodes;
+    private readonly Dictionary<string, SKSvg> _pictures;
+    private readonly Dictionary<(string Animation, string Node), SourceFrameSequence> _sourceAnimations;
+    private AnimateWalk? _animateWalk;
+    private readonly AnimateWalk? _idleLeft;
+    private readonly AnimateWalk? _idleRight;
+    private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _expressionVariants;
+    private readonly Dictionary<string, string?> _defaultVariants;
+    private readonly byte[] _alphaMask;
+    private readonly CharacterRuntime _runtime;
+    private SKSurface? _supersampledSurface;
+    private int _supersampledWidth;
+    private int _supersampledHeight;
+    private bool _fastRendering;
+    private string _activeExpression;
+
+    private CharacterScene(int width, int height, List<CharacterNode> nodes,
+        Dictionary<string, SKSvg> pictures,
+        Dictionary<(string Animation, string Node), SourceFrameSequence> sourceAnimations,
+        AnimateWalk? animateWalk,
+        AnimateWalk? idleLeft,
+        AnimateWalk? idleRight,
+        int walkCycleFrames,
+        Dictionary<string, IReadOnlyDictionary<string, string>> expressionVariants,
+        Dictionary<string, string?> defaultVariants,
+        IReadOnlySet<string> expressions,
+        IReadOnlySet<string> bodyClips,
+        CharacterRuntime runtime,
+        string defaultExpression)
+    {
+        Width = width;
+        Height = height;
+        _nodes = nodes;
+        _pictures = pictures;
+        _sourceAnimations = sourceAnimations;
+        _animateWalk = animateWalk;
+        _idleLeft = idleLeft;
+        _idleRight = idleRight;
+        _walkCycleFrames = Math.Max(1, walkCycleFrames);
+        _expressionVariants = expressionVariants;
+        _defaultVariants = defaultVariants;
+        ExpressionNames = expressions;
+        BodyClipNames = bodyClips;
+        _runtime = runtime;
+        _activeExpression = defaultExpression;
+        SetExpression(defaultExpression);
+
+        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(SKColors.Transparent);
+            Draw(canvas);
+            canvas.Flush();
+        }
+        _alphaMask = new byte[width * height];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+            _alphaMask[y * width + x] = bitmap.GetPixel(x, y).Alpha;
+    }
+
+    public int Width { get; }
+    public int Height { get; }
+    public IReadOnlySet<string> ExpressionNames { get; }
+    public IReadOnlySet<string> BodyClipNames { get; }
+    public string? TakeAmbientAction() => _runtime.TakeAmbientAction();
+    public void PlayBody(string name, bool hold = false) => _runtime.PlayBody(name, hold);
+    public void StartManualWalk(int direction) => _runtime.StartManualWalk(direction);
+    public void StopManualAction() => _runtime.ClearBodyAction();
+    public void ClearBodyAction() => _runtime.ClearBodyAction();
+    public int WalkFrameCount => _animateWalk?.FrameCount ?? _walkCycleFrames;
+    public int WalkFrame => _runtime.WalkFrame;
+    public double WalkFrameRate => _runtime.WalkFrameRate;
+    public double WalkStageScale => _animateWalk?.Scale ?? 1;
+    public void SetWalkFrame(int frame) => _runtime.SetWalkFrame(Math.Max(0, frame));
+    public IReadOnlyList<WalkLayerSettings> GetWalkLayers() => _animateWalk?.Layers
+        .Select(layer => new WalkLayerSettings(layer.Id, layer.Z, layer.OffsetX, layer.OffsetY)).ToArray() ?? [];
+
+    public void SetWalkLayerOffset(string id, int x, int y)
+    {
+        if (_animateWalk is not { } animation) return;
+        _animateWalk = animation with { Layers = animation.Layers.Select(layer => layer.Id == id
+            ? layer with { OffsetX = x, OffsetY = y } : layer).OrderBy(layer => layer.Z).ToArray() };
+    }
+
+    public void SetFastRendering(bool enabled) => _fastRendering = enabled;
+
+    public bool MoveWalkLayer(string id, int direction)
+    {
+        if (_animateWalk is not { } animation) return false;
+        var layers = animation.Layers.OrderBy(layer => layer.Z).ToList();
+        var index = layers.FindIndex(layer => layer.Id == id);
+        var target = index + Math.Sign(direction);
+        if (index < 0 || target < 0 || target >= layers.Count) return false;
+        (layers[index], layers[target]) = (layers[target], layers[index]);
+        _animateWalk = animation with { Layers = layers.Select((layer, order) => layer with { Z = order * 10 }).ToArray() };
+        return true;
+    }
+    public void Update(double dt, double? lookX, double? lookY)
+    {
+        _runtime.Update(dt, lookX, lookY);
+        if (_activeExpression == _runtime.Expression) return;
+        _activeExpression = _runtime.Expression;
+        var variants = _expressionVariants.GetValueOrDefault(_activeExpression);
+        foreach (var node in _nodes)
+            node.ActiveVariant = variants?.GetValueOrDefault(node.Id) ?? _defaultVariants.GetValueOrDefault(node.Id);
+    }
+    public bool IsWalking => _runtime.IsWalking;
+    public bool IsBodyActionActive => _runtime.IsBodyActionActive;
+    public int WalkDirection => _runtime.WalkDirection;
+    public void ReverseWalk() => _runtime.ReverseWalk();
+    public void SetWalkPaused(bool paused) => _runtime.SetWalkPaused(paused);
+
+    public bool HitTest(double x, double y) =>
+        x >= 0 && y >= 0 && x < Width && y < Height && _alphaMask[(int)y * Width + (int)x] > 16;
+
+    public static CharacterScene Load(string basePath)
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(basePath, "character.json")));
+        var root = manifest.RootElement;
+        var canvas = root.GetProperty("canvas");
+        var width = canvas.GetProperty("width").GetInt32();
+        var height = canvas.GetProperty("height").GetInt32();
+        var defaultExpression = root.GetProperty("default_expression").GetString()!;
+        var bodyClips = root.GetProperty("clips").EnumerateObject()
+            .Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+        bodyClips.Add("walk");
+        var clips = root.GetProperty("clips").EnumerateObject().ToDictionary(
+            property => property.Name,
+            property => CharacterRuntime.ParseClip(File.ReadAllText(Path.Combine(basePath, property.Value.GetString()!))),
+            StringComparer.Ordinal);
+
+        using var expressionData = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(basePath, root.GetProperty("expressions").GetString()!)));
+        var expressionDefinitions = expressionData.RootElement.GetProperty("expressions");
+        var expressionNames = new HashSet<string>(StringComparer.Ordinal);
+        var expressionVariants = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+        foreach (var expression in expressionDefinitions.EnumerateObject())
+        {
+            expressionNames.Add(expression.Name);
+            if (expression.Value.TryGetProperty("variants", out var variants))
+                expressionVariants[expression.Name] = variants.EnumerateObject().ToDictionary(
+                    property => property.Name,
+                    property => property.Value.GetString()!,
+                    StringComparer.Ordinal);
+        }
+
+        List<CharacterNode> nodes = [];
+        Dictionary<string, string?> defaultVariants = new(StringComparer.Ordinal);
+        foreach (var element in root.GetProperty("nodes").EnumerateArray())
+        {
+            var pivot = Pair(element.GetProperty("pivot"));
+            var node = new CharacterNode(element.GetProperty("id").GetString()!,
+                element.TryGetProperty("parent", out var parent) && parent.ValueKind != JsonValueKind.Null
+                    ? parent.GetString() : null,
+                pivot.X, pivot.Y,
+                element.TryGetProperty("z", out var z) ? z.GetInt32() : 0,
+                element.TryGetProperty("offset", out var offset) ? Pair(offset) : (0, 0));
+            if (element.TryGetProperty("layer", out var layer))
+            {
+                var origin = Pair(layer.GetProperty("origin"));
+                node.BaseLayer = (layer.GetProperty("src").GetString()!, origin.X, origin.Y);
+            }
+            if (element.TryGetProperty("variants", out var variants))
+            {
+                var defaultVariant = element.TryGetProperty("default_variant", out var dv) ? dv.GetString() : null;
+                defaultVariants[node.Id] = defaultVariant;
+                foreach (var variant in variants.EnumerateObject())
+                {
+                    var origin = Pair(variant.Value.GetProperty("origin"));
+                    node.Variants.Add(variant.Name,
+                        (variant.Value.GetProperty("src").GetString()!, origin.X, origin.Y));
+                }
+            }
+            nodes.Add(node);
+        }
+
+        var activeVariants = expressionVariants.GetValueOrDefault(defaultExpression);
+        foreach (var node in nodes)
+            node.ActiveVariant = activeVariants?.GetValueOrDefault(node.Id) ?? defaultVariants.GetValueOrDefault(node.Id);
+
+        var pictures = new Dictionary<string, SKSvg>(StringComparer.OrdinalIgnoreCase);
+        var sourceAnimations = new Dictionary<(string Animation, string Node), SourceFrameSequence>();
+        AnimateWalk? animateWalk = null;
+        AnimateWalk? idleLeft = null;
+        AnimateWalk? idleRight = null;
+        try
+        {
+            foreach (var path in nodes.SelectMany(n => n.Resources).Select(layer => layer.Path).Distinct())
+            {
+                var fullPath = Path.GetFullPath(Path.Combine(basePath, path.Replace('/', Path.DirectorySeparatorChar)));
+                if (!fullPath.StartsWith(Path.GetFullPath(basePath) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Resource path escapes the character folder: {path}");
+                var svg = new SKSvg();
+                if (svg.Load(fullPath) is null) throw new InvalidDataException($"Unable to parse SVG: {path}");
+                pictures.Add(path, svg);
+            }
+
+            var blinkDurationMs = 292d;
+            var walkCycleFrames = 7;
+            var walkFrameRate = 8d;
+            if (root.TryGetProperty("source_animations", out var animationDefinitions))
+            {
+                foreach (var animation in animationDefinitions.EnumerateObject())
+                {
+                    var animationName = animation.Name;
+                    if (animationName == "blink" && animation.Value.TryGetProperty("duration_ms", out var duration))
+                        blinkDurationMs = duration.GetDouble();
+                    if (animationName == "walk" && animation.Value.TryGetProperty("cycle_frames", out var cycle))
+                        walkCycleFrames = Math.Max(1, cycle.GetInt32());
+                    if (animationName == "walk" && animation.Value.TryGetProperty("frame_rate", out var frameRate))
+                        walkFrameRate = frameRate.GetDouble();
+                    foreach (var nodeDefinition in animation.Value.GetProperty("nodes").EnumerateObject())
+                    {
+                        if (!nodes.Any(node => node.Id == nodeDefinition.Name))
+                            throw new InvalidDataException($"Source animation references unknown node: {nodeDefinition.Name}");
+                        var origin = Pair(nodeDefinition.Value.GetProperty("origin"));
+                        var phase = nodeDefinition.Value.TryGetProperty("phase", out var phaseValue)
+                            ? phaseValue.GetDouble() : 0;
+                        var frameMap = nodeDefinition.Value.TryGetProperty("frame_map", out var frameMapValues)
+                            ? frameMapValues.EnumerateArray().Select(frame => frame.GetInt32()).ToArray()
+                            : null;
+                        var pattern = nodeDefinition.Value.GetProperty("pattern").GetString()!;
+                        var frames = nodeDefinition.Value.TryGetProperty("frames", out var frameValues)
+                            ? frameValues.EnumerateArray().Select(frame => frame.GetInt32()).ToArray()
+                            : null;
+                        var sequence = LoadSourceSequence(basePath, pattern, origin.X, origin.Y, phase, frames, frameMap);
+                        sourceAnimations.Add((animationName, nodeDefinition.Name), sequence);
+                    }
+                }
+            }
+            foreach (var ((animationName, nodeId), sequence) in sourceAnimations)
+            {
+                if (animationName != "walk" || sequence.FrameMap is null) continue;
+                if (sequence.FrameMap.Length != walkCycleFrames ||
+                    sequence.FrameMap.Any(index => index < 0 || index >= sequence.Frames.Length))
+                    throw new InvalidDataException($"Invalid walk frame map for node '{nodeId}'.");
+            }
+            if (root.TryGetProperty("animate_walk", out var animateWalkPath))
+                animateWalk = LoadAnimateWalk(basePath, animateWalkPath.GetString()!, pictures);
+            if (root.TryGetProperty("idle_directions", out var idleDirections))
+            {
+                if (idleDirections.TryGetProperty("left", out var leftPath))
+                    idleLeft = LoadAnimateWalk(basePath, leftPath.GetString()!, pictures);
+                if (idleDirections.TryGetProperty("right", out var rightPath))
+                    idleRight = LoadAnimateWalk(basePath, rightPath.GetString()!, pictures);
+            }
+            return new CharacterScene(width, height, nodes, pictures, sourceAnimations, animateWalk, idleLeft, idleRight, walkCycleFrames,
+                expressionVariants, defaultVariants, expressionNames, bodyClips, new CharacterRuntime(clips, expressionNames,
+                    blinkDurationMs: blinkDurationMs, walkFrameRate: walkFrameRate), defaultExpression);
+        }
+        catch
+        {
+            foreach (var picture in pictures.Values) picture.Dispose();
+            foreach (var sequence in sourceAnimations.Values) sequence.Dispose();
+            throw;
+        }
+    }
+
+    private static AnimateWalk LoadAnimateWalk(string basePath, string manifestPath, Dictionary<string, SKSvg> pictures)
+    {
+        if (Path.IsPathRooted(manifestPath) || manifestPath.Contains("..", StringComparison.Ordinal))
+            throw new InvalidDataException($"Invalid Animate walk manifest path: {manifestPath}");
+        var fullManifest = Path.GetFullPath(Path.Combine(basePath, manifestPath.Replace('/', Path.DirectorySeparatorChar)));
+        if (!fullManifest.StartsWith(Path.GetFullPath(basePath) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"Animate walk manifest escapes the character folder: {manifestPath}");
+        using var document = JsonDocument.Parse(File.ReadAllText(fullManifest));
+        var root = document.RootElement;
+        var stage = root.GetProperty("stage_transform");
+        var offset = Pair(stage.GetProperty("offset"));
+        var scale = stage.GetProperty("scale").GetDouble();
+        if (!double.IsFinite(scale) || scale <= 0) throw new InvalidDataException("Animate walk scale must be positive.");
+
+        var frames = root.GetProperty("frames").EnumerateArray()
+            .Select(frame => frame.EnumerateObject().ToDictionary(
+                property => property.Name, property => property.Value.GetString()!, StringComparer.Ordinal))
+            .ToArray();
+        if (frames.Length == 0) throw new InvalidDataException("Animate walk has no frames.");
+
+        var layerList = new List<AnimateWalkLayer>();
+        var manifestDirectory = Path.GetDirectoryName(manifestPath) ?? string.Empty;
+        foreach (var definition in root.GetProperty("layers").EnumerateArray())
+        {
+            var id = definition.GetProperty("id").GetString()!;
+            var paths = frames.Select(frame => frame.TryGetValue(id, out var path)
+                ? Path.Combine(manifestDirectory, path).Replace('\\', '/')
+                : throw new InvalidDataException($"Animate walk frame is missing layer '{id}'.")).ToArray();
+            foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (Path.IsPathRooted(path) || path.Contains("..", StringComparison.Ordinal))
+                    throw new InvalidDataException($"Invalid Animate walk layer path: {path}");
+                var fullPath = Path.GetFullPath(Path.Combine(basePath, path.Replace('/', Path.DirectorySeparatorChar)));
+                if (!fullPath.StartsWith(Path.GetFullPath(basePath) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Animate walk layer escapes the character folder: {path}");
+                if (pictures.ContainsKey(path)) continue;
+                var svg = new SKSvg();
+                if (svg.Load(fullPath) is null) throw new InvalidDataException($"Unable to parse Animate walk SVG: {path}");
+                pictures.Add(path, svg);
+            }
+            var pivot = definition.TryGetProperty("pivot", out var pivotElement) ? Pair(pivotElement) : (0, 0);
+            var layerOffset = definition.TryGetProperty("offset", out var offsetElement) ? Pair(offsetElement) : (0, 0);
+            layerList.Add(new AnimateWalkLayer(id, definition.GetProperty("z").GetInt32(),
+                definition.TryGetProperty("motion", out var motion) ? motion.GetString() : null,
+                pivot.Item1, pivot.Item2, layerOffset.Item1, layerOffset.Item2, paths));
+        }
+        var mirrorAxisX = root.TryGetProperty("mirror_axis_x", out var mirrorAxis)
+            ? mirrorAxis.GetDouble() : 300d;
+        return new AnimateWalk(offset.X, offset.Y, scale, mirrorAxisX, frames.Length,
+            layerList.OrderBy(layer => layer.Z).ToArray());
+    }
+
+    private static SourceFrameSequence LoadSourceSequence(string basePath, string pattern, int originX, int originY, double phase,
+        int[]? selectedFrames, int[]? frameMap)
+    {
+        if (Path.IsPathRooted(pattern) || pattern.Contains("..", StringComparison.Ordinal))
+            throw new InvalidDataException($"Invalid source animation path: {pattern}");
+        var normalized = pattern.Replace('/', Path.DirectorySeparatorChar);
+        var directory = Path.GetDirectoryName(normalized);
+        var searchPattern = Path.GetFileName(normalized);
+        if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(searchPattern) ||
+            searchPattern.Contains("..", StringComparison.Ordinal))
+            throw new InvalidDataException($"Invalid source animation pattern: {pattern}");
+        var fullDirectory = Path.GetFullPath(Path.Combine(basePath, directory));
+        if (!fullDirectory.StartsWith(Path.GetFullPath(basePath) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"Source animation path escapes the character folder: {pattern}");
+
+        var files = Directory.GetFiles(fullDirectory, searchPattern)
+            .Select(path => (Path: path, Frame: ParseSourceFrameNumber(path)))
+            .Where(file => file.Frame > 0)
+            .Where(file => selectedFrames is null || selectedFrames.Contains(file.Frame))
+            .OrderBy(file => selectedFrames is null ? file.Frame : Array.IndexOf(selectedFrames, file.Frame))
+            .ToArray();
+        if (files.Length == 0) throw new InvalidDataException($"No source animation frames match: {pattern}");
+
+        var frames = new List<(int Frame, SKBitmap Bitmap)>();
+        try
+        {
+            foreach (var file in files)
+            {
+                var bitmap = SKBitmap.Decode(file.Path);
+                if (bitmap is null) throw new InvalidDataException($"Unable to load source animation frame: {file.Path}");
+                frames.Add((file.Frame, bitmap));
+            }
+            return new SourceFrameSequence(frames.ToArray(), originX, originY, phase, frameMap);
+        }
+        catch
+        {
+            foreach (var frame in frames) frame.Bitmap.Dispose();
+            throw;
+        }
+    }
+
+    private static int ParseSourceFrameNumber(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        var separator = name.LastIndexOf('-');
+        return separator >= 0 && int.TryParse(name[(separator + 1)..], out var frame) ? frame : 0;
+    }
+
+    public bool SetExpression(string name)
+    {
+        if (!ExpressionNames.Contains(name)) return false;
+        _runtime.SetExpression(name);
+        _activeExpression = name;
+        var variants = _expressionVariants.GetValueOrDefault(name);
+        foreach (var node in _nodes)
+            node.ActiveVariant = variants?.GetValueOrDefault(node.Id) ?? _defaultVariants.GetValueOrDefault(node.Id);
+        return true;
+    }
+
+    public void Draw(SKCanvas canvas)
+    {
+        canvas.Save();
+        // The character always faces left in the source art. When it walks
+        // right, mirror the complete assembled rig around the canvas center.
+        if (_runtime.HasWalkPose && _animateWalk is { } authoredWalk)
+        {
+            var mirrorAxisX = _animateWalk.MirrorAxisX;
+            if (_fastRendering)
+            {
+                if (_runtime.WalkDirection > 0)
+                {
+                    canvas.Translate((float)(mirrorAxisX * 2), 0);
+                    canvas.Scale(-1, 1);
+                }
+                DrawAnimateWalk(canvas, authoredWalk);
+            }
+            else
+                DrawSupersampled(canvas, highCanvas => DrawAnimateWalk(highCanvas, authoredWalk),
+                    _runtime.WalkDirection > 0 ? mirrorAxisX : null);
+            canvas.Restore();
+            return;
+        }
+        if (_runtime.HasWalkPose && _runtime.WalkDirection > 0)
+        {
+            var mirrorAxisX = _animateWalk?.MirrorAxisX ?? Width / 2d;
+            canvas.Translate((float)(mirrorAxisX * 2), 0);
+            canvas.Scale(-1, 1);
+        }
+        if ((_runtime.WalkDirection > 0 ? _idleRight : _idleLeft) is { } idlePose)
+        {
+            if (_fastRendering) DrawIdle(canvas, idlePose);
+            else DrawSupersampled(canvas, highCanvas => DrawIdle(highCanvas, idlePose));
+            canvas.Restore();
+            return;
+        }
+        // The manifest z values describe a global order, including nodes in different branches.
+        foreach (var node in _nodes.OrderBy(n => n.Z))
+        {
+            canvas.Save();
+            foreach (var ancestor in Ancestors(node))
+            {
+                var pose = _runtime.Poses.GetValueOrDefault(ancestor.Id, NodePose.Identity);
+                canvas.Translate((float)(ancestor.PivotX + pose.X + ancestor.OffsetX),
+                    (float)(ancestor.PivotY + pose.Y + ancestor.OffsetY));
+                canvas.RotateDegrees((float)pose.RotationDegrees);
+                canvas.Scale((float)pose.ScaleX, (float)pose.ScaleY);
+                canvas.Translate(-ancestor.PivotX, -ancestor.PivotY);
+            }
+            if (_runtime.HasWalkPose && _sourceAnimations.TryGetValue(("walk", node.Id), out var walkSequence))
+            {
+                var frameIndex = walkSequence.FrameMap is { } frameMap
+                    ? frameMap[_runtime.WalkFrame % frameMap.Length]
+                    : GetPhasedFrame(walkSequence, _runtime.WalkFrame);
+                DrawSourceFrame(canvas, walkSequence, frameIndex);
+            }
+            else if (_runtime.BlinkProgress is { } blinkProgress &&
+                     _sourceAnimations.TryGetValue(("blink", node.Id), out var blinkSequence))
+            {
+                var frameIndex = Math.Min(blinkSequence.Frames.Length - 1,
+                    (int)(blinkProgress * blinkSequence.Frames.Length));
+                DrawSourceFrame(canvas, blinkSequence, frameIndex);
+            }
+            else if (node.BaseLayer is { } baseLayer) DrawLayer(canvas, baseLayer);
+            if (node.ActiveVariant is { } variant && node.Variants.TryGetValue(variant, out var layer)) DrawLayer(canvas, layer);
+            canvas.Restore();
+        }
+        canvas.Restore();
+    }
+
+    private void DrawAnimateWalk(SKCanvas canvas, AnimateWalk animation)
+    {
+        var frame = (_runtime.WalkFrame % animation.FrameCount + animation.FrameCount) % animation.FrameCount;
+        foreach (var layer in animation.Layers)
+        {
+            if (_pictures[layer.Paths[frame]].Picture is not { } picture) continue;
+            var pose = layer.Motion is { } motion ? _runtime.Poses.GetValueOrDefault(motion, NodePose.Identity) : NodePose.Identity;
+            if (layer.Motion is "walk_tail" or "walk_mane")
+            {
+                var phase = Math.Tau * frame / Math.Max(1, animation.FrameCount);
+                var isMane = layer.Motion == "walk_mane";
+                var sway = Math.Sin(phase + (isMane ? -.5 : .35));
+                pose = pose with { RotationDegrees = pose.RotationDegrees + (isMane ? 1.0 : 2.4) * sway };
+            }
+            canvas.Save();
+            canvas.Translate(animation.OffsetX, animation.OffsetY);
+            canvas.Scale((float)animation.Scale);
+            canvas.Translate(layer.OffsetX, layer.OffsetY);
+            if (layer.Motion == "pupil") canvas.Translate((float)pose.X, (float)pose.Y);
+            if (pose.RotationDegrees != 0 || pose.ScaleX != 1 || pose.ScaleY != 1)
+            {
+                canvas.Translate(layer.PivotX, layer.PivotY);
+                canvas.RotateDegrees((float)pose.RotationDegrees);
+                canvas.Scale((float)pose.ScaleX, (float)pose.ScaleY);
+                canvas.Translate(-layer.PivotX, -layer.PivotY);
+            }
+            canvas.DrawPicture(picture);
+            canvas.Restore();
+        }
+    }
+
+    private void DrawIdle(SKCanvas canvas, AnimateWalk animation)
+    {
+        foreach (var layer in animation.Layers)
+        {
+            if (_pictures[layer.Paths[0]].Picture is not { } picture) continue;
+            var pose = layer.Motion is { } motion
+                ? _runtime.Poses.GetValueOrDefault(motion, NodePose.Identity)
+                : NodePose.Identity;
+            canvas.Save();
+            canvas.Translate(animation.OffsetX, animation.OffsetY);
+            canvas.Scale((float)animation.Scale);
+            canvas.Translate(layer.OffsetX, layer.OffsetY);
+            canvas.Translate(layer.PivotX + (float)pose.X, layer.PivotY + (float)pose.Y);
+            canvas.RotateDegrees((float)pose.RotationDegrees);
+            canvas.Scale((float)pose.ScaleX, (float)pose.ScaleY);
+            canvas.Translate(-layer.PivotX, -layer.PivotY);
+            canvas.DrawPicture(picture);
+            canvas.Restore();
+        }
+    }
+
+    private void DrawSupersampled(SKCanvas canvas, Action<SKCanvas> draw, double? mirrorAxisX = null)
+    {
+        // Composite the SVG layers at a higher resolution in device space.
+        // Rendering at scene resolution and then letting WPF shrink the result
+        // again softens fine mane and tail details, so downsample only once.
+        const int supersampling = 3;
+        var targetBounds = canvas.DeviceClipBounds;
+        var targetMatrix = canvas.TotalMatrix;
+        var targetWidth = targetBounds.Width;
+        var targetHeight = targetBounds.Height;
+        if (targetWidth <= 0 || targetHeight <= 0) return;
+        var highWidth = checked(targetWidth * supersampling);
+        var highHeight = checked(targetHeight * supersampling);
+        if (_supersampledSurface is null || _supersampledWidth != highWidth ||
+            _supersampledHeight != highHeight)
+        {
+            _supersampledSurface?.Dispose();
+            _supersampledSurface = SKSurface.Create(new SKImageInfo(
+                highWidth, highHeight, SKColorType.Bgra8888, SKAlphaType.Premul));
+            _supersampledWidth = highWidth;
+            _supersampledHeight = highHeight;
+        }
+        var surface = _supersampledSurface;
+        var highResolutionCanvas = surface.Canvas;
+        highResolutionCanvas.ResetMatrix();
+        highResolutionCanvas.Clear(SKColors.Transparent);
+        highResolutionCanvas.Scale(supersampling);
+        highResolutionCanvas.Translate(-targetBounds.Left, -targetBounds.Top);
+        highResolutionCanvas.Concat(targetMatrix);
+        if (mirrorAxisX is { } axis)
+        {
+            highResolutionCanvas.Translate((float)(axis * 2), 0);
+            highResolutionCanvas.Scale(-1, 1);
+        }
+        draw(highResolutionCanvas);
+
+        using var image = surface.Snapshot();
+        canvas.Save();
+        canvas.ResetMatrix();
+        canvas.DrawImage(image,
+            new SKRect(0, 0, highWidth, highHeight),
+            new SKRect(targetBounds.Left, targetBounds.Top, targetBounds.Right, targetBounds.Bottom),
+            new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        canvas.Restore();
+    }
+
+    private int GetPhasedFrame(SourceFrameSequence sequence, int walkFrame)
+    {
+        var cycleFrames = Math.Max(1, _walkCycleFrames);
+        var progress = ((walkFrame % cycleFrames) / (double)cycleFrames + sequence.Phase) % 1;
+        return Math.Min(sequence.Frames.Length - 1, (int)(progress * sequence.Frames.Length));
+    }
+
+    private IEnumerable<CharacterNode> Ancestors(CharacterNode node)
+    {
+        var chain = new List<CharacterNode> { node };
+        var parentId = node.Parent;
+        while (parentId is not null)
+        {
+            var parent = _nodes.FirstOrDefault(candidate => candidate.Id == parentId);
+            if (parent is null) break;
+            chain.Add(parent);
+            parentId = parent.Parent;
+        }
+        chain.Reverse();
+        return chain;
+    }
+
+    private void DrawLayer(SKCanvas canvas, (string Path, int X, int Y) layer)
+    {
+        canvas.Save();
+        canvas.Translate(layer.X, layer.Y);
+        if (_pictures[layer.Path].Picture is { } picture) canvas.DrawPicture(picture);
+        canvas.Restore();
+    }
+
+    private static void DrawSourceFrame(SKCanvas canvas, SourceFrameSequence sequence, int index)
+    {
+        var bitmap = sequence.Frames[index].Bitmap;
+        canvas.DrawBitmap(bitmap, new SKRect(sequence.OriginX, sequence.OriginY,
+            sequence.OriginX + bitmap.Width, sequence.OriginY + bitmap.Height), SKSamplingOptions.Default);
+    }
+
+    private readonly int _walkCycleFrames;
+
+    private static (int X, int Y) Pair(JsonElement value) =>
+        (value[0].GetInt32(), value[1].GetInt32());
+
+    public void Dispose()
+    {
+        _supersampledSurface?.Dispose();
+        _supersampledSurface = null;
+        foreach (var picture in _pictures.Values) picture.Dispose();
+        foreach (var sequence in _sourceAnimations.Values) sequence.Dispose();
+    }
+
+    private sealed class SourceFrameSequence((int Frame, SKBitmap Bitmap)[] frames, int originX, int originY, double phase,
+        int[]? frameMap) : IDisposable
+    {
+        public (int Frame, SKBitmap Bitmap)[] Frames { get; } = frames;
+        public int OriginX { get; } = originX;
+        public int OriginY { get; } = originY;
+        public double Phase { get; } = ((phase % 1) + 1) % 1;
+        public int[]? FrameMap { get; } = frameMap;
+        public void Dispose()
+        {
+            foreach (var frame in Frames) frame.Bitmap.Dispose();
+        }
+    }
+
+    private sealed record AnimateWalk(int OffsetX, int OffsetY, double Scale, double MirrorAxisX,
+        int FrameCount, AnimateWalkLayer[] Layers);
+    private sealed record AnimateWalkLayer(string Id, int Z, string? Motion, int PivotX, int PivotY,
+        int OffsetX, int OffsetY, string[] Paths);
+
+    private sealed class CharacterNode(string id, string? parent, int pivotX, int pivotY, int z, (int X, int Y) offset)
+    {
+        public string Id { get; } = id;
+        public string? Parent { get; } = parent;
+        public int PivotX { get; } = pivotX;
+        public int PivotY { get; } = pivotY;
+        public int Z { get; } = z;
+        public int OffsetX { get; } = offset.X;
+        public int OffsetY { get; } = offset.Y;
+        public (string Path, int X, int Y)? BaseLayer { get; set; }
+        public Dictionary<string, (string Path, int X, int Y)> Variants { get; } = new(StringComparer.Ordinal);
+        public string? ActiveVariant { get; set; }
+        public IEnumerable<(string Path, int X, int Y)> Resources
+        {
+            get
+            {
+                if (BaseLayer is { } baseLayer) yield return baseLayer;
+                foreach (var variant in Variants.Values) yield return variant;
+            }
+        }
+    }
+}

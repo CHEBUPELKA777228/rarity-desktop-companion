@@ -1,0 +1,404 @@
+{
+  "source_canvas": [
+    864,
+    486
+  ],
+  "frame_rate": 24,
+  "loop": true,
+  "stage_transform": {
+    "scale": 0.964,
+    "offset": [
+      -161,
+      5
+    ]
+  },
+  "layers": [
+    {
+      "id": "shadow",
+      "z": -100,
+      "offset": [
+        0,
+        32
+      ]
+    },
+    {
+      "id": "hind_leg_far",
+      "z": 10
+    },
+    {
+      "id": "front_leg_far",
+      "z": 20
+    },
+    {
+      "id": "tail",
+      "z": 30,
+      "motion": "tail",
+      "pivot": [
+        500,
+        308
+      ]
+    },
+    {
+      "id": "body",
+      "z": 40,
+      "motion": "body",
+      "pivot": [
+        450,
+        370
+      ]
+    },
+    {
+      "id": "mane_back",
+      "z": 50,
+      "motion": "mane_back",
+      "pivot": [
+        385,
+        260
+      ]
+    },
+    {
+      "id": "neck",
+      "z": 60
+    },
+    {
+      "id": "head",
+      "z": 70,
+      "motion": "head",
+      "pivot": [
+        390,
+        245
+      ]
+    },
+    {
+      "id": "hind_leg_near",
+      "z": 80
+    },
+    {
+      "id": "front_leg_near",
+      "z": 90
+    },
+    {
+      "id": "mane_front",
+      "z": 100,
+      "motion": "mane_front",
+      "pivot": [
+        378,
+        224
+      ]
+    }
+  ],
+  "frames": [
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0001.svg",
+      "front_leg_far": "front_leg_far-0001.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0001.svg",
+      "front_leg_near": "front_leg_near-0001.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0002.svg",
+      "front_leg_far": "front_leg_far-0002.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0002.svg",
+      "front_leg_near": "front_leg_near-0002.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0003.svg",
+      "front_leg_far": "front_leg_far-0003.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0003.svg",
+      "front_leg_near": "front_leg_near-0003.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0004.svg",
+      "front_leg_far": "front_leg_far-0004.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0004.svg",
+      "front_leg_near": "front_leg_near-0004.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0005.svg",
+      "front_leg_far": "front_leg_far-0005.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0005.svg",
+      "front_leg_near": "front_leg_near-0005.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0006.svg",
+      "front_leg_far": "front_leg_far-0006.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0006.svg",
+      "front_leg_near": "front_leg_near-0006.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0007.svg",
+      "front_leg_far": "front_leg_far-0007.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0007.svg",
+      "front_leg_near": "front_leg_near-0007.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0008.svg",
+      "front_leg_far": "front_leg_far-0008.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0008.svg",
+      "front_leg_near": "front_leg_near-0008.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0009.svg",
+      "front_leg_far": "front_leg_far-0009.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0009.svg",
+      "front_leg_near": "front_leg_near-0009.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0010.svg",
+      "front_leg_far": "front_leg_far-0010.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0010.svg",
+      "front_leg_near": "front_leg_near-0010.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0011.svg",
+      "front_leg_far": "front_leg_far-0011.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0011.svg",
+      "front_leg_near": "front_leg_near-0011.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0012.svg",
+      "front_leg_far": "front_leg_far-0012.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0012.svg",
+      "front_leg_near": "front_leg_near-0012.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0013.svg",
+      "front_leg_far": "front_leg_far-0013.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0013.svg",
+      "front_leg_near": "front_leg_near-0013.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0014.svg",
+      "front_leg_far": "front_leg_far-0014.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0014.svg",
+      "front_leg_near": "front_leg_near-0014.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0015.svg",
+      "front_leg_far": "front_leg_far-0015.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0015.svg",
+      "front_leg_near": "front_leg_near-0015.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0016.svg",
+      "front_leg_far": "front_leg_far-0016.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0016.svg",
+      "front_leg_near": "front_leg_near-0016.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0017.svg",
+      "front_leg_far": "front_leg_far-0017.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0017.svg",
+      "front_leg_near": "front_leg_near-0017.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0018.svg",
+      "front_leg_far": "front_leg_far-0018.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0018.svg",
+      "front_leg_near": "front_leg_near-0018.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0019.svg",
+      "front_leg_far": "front_leg_far-0019.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0019.svg",
+      "front_leg_near": "front_leg_near-0019.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0020.svg",
+      "front_leg_far": "front_leg_far-0020.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0020.svg",
+      "front_leg_near": "front_leg_near-0020.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0021.svg",
+      "front_leg_far": "front_leg_far-0021.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0021.svg",
+      "front_leg_near": "front_leg_near-0021.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0022.svg",
+      "front_leg_far": "front_leg_far-0022.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0022.svg",
+      "front_leg_near": "front_leg_near-0022.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0023.svg",
+      "front_leg_far": "front_leg_far-0023.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0023.svg",
+      "front_leg_near": "front_leg_near-0023.svg",
+      "mane_front": "mane_front.svg"
+    },
+    {
+      "shadow": "shadow.svg",
+      "hind_leg_far": "hind_leg_far-0024.svg",
+      "front_leg_far": "front_leg_far-0024.svg",
+      "tail": "tail.svg",
+      "body": "body.svg",
+      "mane_back": "mane_back.svg",
+      "neck": "neck.svg",
+      "head": "head.svg",
+      "hind_leg_near": "hind_leg_near-0024.svg",
+      "front_leg_near": "front_leg_near-0024.svg",
+      "mane_front": "mane_front.svg"
+    }
+  ]
+}

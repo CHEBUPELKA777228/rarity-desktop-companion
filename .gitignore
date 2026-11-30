@@ -15,6 +15,11 @@ dist-ssr
 # Rust / Cargo workspace
 /target
 
+# .NET build artifacts and local scratch work
+**/bin/
+**/obj/
+**/work/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -24,4 +29,5 @@ dist-ssr
 *.ntvs*
 *.njsproj
 *.sln
+!Rarity.sln
 *.sw?

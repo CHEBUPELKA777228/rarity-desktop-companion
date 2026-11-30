@@ -1,0 +1,524 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Interop;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using System.Windows.Input;
+using Rarity.Core.Behavior;
+using Rarity.Core.Desktop;
+using Rarity.Desktop.Rendering;
+using Rarity.Desktop.Services;
+using SkiaSharp;
+
+namespace Rarity.Desktop.Windows;
+
+public partial class CharacterWindow : Window
+{
+    private const int WmNcHitTest = 0x0084;
+    private const int HtTransparent = -1;
+    private const int HtCaption = 2;
+    private const int WmEnterSizeMove = 0x0231;
+    private const int WmExitSizeMove = 0x0232;
+    private const int WmMoving = 0x0216;
+    private const int WmDisplayChange = 0x007E;
+    private const int WmDpiChanged = 0x02E0;
+    private const int WmCancelMode = 0x001F;
+    private const int WmNcMouseMove = 0x00A0;
+    private const int WmNcMouseLeave = 0x02A2;
+    private const int WmNcLeftButtonDown = 0x00A1;
+    private const int WmNcLeftButtonUp = 0x00A2;
+    private const int WmNcLeftButtonDoubleClick = 0x00A3;
+    private const int WmNcRightButtonUp = 0x00A5;
+    private const uint TmeLeave = 0x00000002;
+    private const uint TmeNonClient = 0x00000010;
+    private CharacterScene? _scene;
+    private BehaviorCore? _behavior;
+    private SKSurface? _supersampleSurface;
+    private int _supersampleWidth;
+    private int _supersampleHeight;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly DispatcherTimer _frameTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private TimeSpan _previousFrame;
+    private bool _userDragging;
+    private bool _moveLoopActive;
+    private bool _gestureWasDragged;
+    private bool _mouseDown;
+    private bool _ignoreNextNcButtonUp;
+    private bool _pointerInside;
+    private bool _keyboardControlEnabled;
+    private bool _manualActionActive;
+    private bool _manualWalkActive;
+    private BehaviorPriority? _activeBodyPriority;
+    private bool _activeBodyInterruptible = true;
+    private TimeSpan _mouseDownAt;
+    private TimeSpan _lastClickAt = TimeSpan.MinValue;
+    private NativePoint _mouseDownPoint;
+    private NativePoint _lastClickPoint;
+    private (BehaviorChannel Channel, string Action, BehaviorPriority Priority, string Key)? _pendingReaction;
+    private NativeRect _gestureStartBounds;
+    private readonly Random _reactionRandom = new();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X; public int Y; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TrackMouseEventData { public uint Size; public uint Flags; public IntPtr Window; public uint HoverTime; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
+    [DllImport("user32.dll")] private static extern bool TrackMouseEvent(ref TrackMouseEventData eventTrack);
+    [DllImport("user32.dll")] private static extern uint GetDoubleClickTime();
+    [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    public CharacterWindow()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => _ = LoadSceneAsync();
+        Activated += (_, _) => UpdateFocus(true);
+        Deactivated += (_, _) => UpdateFocus(false);
+        SourceInitialized += (_, _) =>
+        {
+            if (PresentationSource.FromVisual(this) is HwndSource source) source.AddHook(WindowProc);
+        };
+        _frameTimer.Tick += (_, _) => TickFrame();
+        PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key == Key.A && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            {
+                args.Handled = true;
+                AnimationStudioWindow.OpenOrActivate();
+                return;
+            }
+            if (!_keyboardControlEnabled || _scene is null) return;
+            switch (args.Key)
+            {
+                case Key.Left:
+                    _scene.StartManualWalk(-1);
+                    _manualActionActive = true;
+                    _manualWalkActive = true;
+                    args.Handled = true;
+                    break;
+                case Key.Right:
+                    _scene.StartManualWalk(1);
+                    _manualActionActive = true;
+                    _manualWalkActive = true;
+                    args.Handled = true;
+                    break;
+                case Key.Down:
+                    _scene.StopManualAction();
+                    _manualActionActive = false;
+                    _manualWalkActive = false;
+                    args.Handled = true;
+                    break;
+                case Key.Up:
+                    _scene.PlayBody("perk", hold: true);
+                    _manualActionActive = true;
+                    args.Handled = true;
+                    break;
+            }
+            Stage.InvalidateVisual();
+        };
+        PreviewKeyUp += (_, args) =>
+        {
+            if (!_keyboardControlEnabled || !_manualActionActive || args.Key is not (Key.Left or Key.Right or Key.Up)) return;
+            _scene?.StopManualAction();
+            _manualActionActive = false;
+            _manualWalkActive = false;
+            args.Handled = true;
+            Stage.InvalidateVisual();
+        };
+    }
+
+    private async Task LoadSceneAsync()
+    {
+        try
+        {
+            var assets = Path.Combine(AppContext.BaseDirectory, "assets", "characters", "rarity");
+            _scene = await Task.Run(() => CharacterScene.Load(assets));
+            _behavior = new BehaviorCore();
+            _behavior.SetAvailable(new BehaviorCapabilities(_scene.BodyClipNames, _scene.ExpressionNames), _clock.Elapsed);
+            _behavior.SetWindowFocused(IsActive, _clock.Elapsed);
+            RestoreWindowPosition();
+            _previousFrame = _clock.Elapsed;
+            _frameTimer.Start();
+            DispatchNextProposal();
+            Stage.InvalidateVisual();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Не удалось загрузить ресурсы персонажа:\n{ex.Message}", "Rarity", MessageBoxButton.OK, MessageBoxImage.Error);
+            Close();
+        }
+    }
+
+    private void UpdateFocus(bool focused)
+    {
+        if (!focused && _manualActionActive)
+        {
+            _scene?.StopManualAction();
+            _manualActionActive = false;
+            _manualWalkActive = false;
+            Stage.InvalidateVisual();
+        }
+        if (_behavior is null) return;
+        _behavior.SetWindowFocused(focused, _clock.Elapsed);
+        DispatchNextProposal();
+    }
+
+    private void OnOpenAnimationStudio(object sender, RoutedEventArgs e) => AnimationStudioWindow.OpenOrActivate();
+
+    private void DispatchNextProposal()
+    {
+        if (_behavior is null || _scene is null || _userDragging || _moveLoopActive) return;
+        if (!_scene.IsBodyActionActive) _activeBodyPriority = null;
+        var selection = _behavior.SelectNext(_clock.Elapsed, bodyChannelAvailable: !_scene.IsBodyActionActive,
+            activeBodyPriority: _activeBodyPriority, activeBodyInterruptible: _activeBodyInterruptible);
+        if (selection.Selected is not { } proposal) return;
+
+        foreach (var action in proposal.Actions)
+            if (action.Channel == BehaviorChannel.Expression)
+            {
+                _scene.SetExpression(action.Name);
+            }
+            else if (action.Channel == BehaviorChannel.Body)
+            {
+                _scene.PlayBody(action.Name);
+                _activeBodyPriority = proposal.Priority;
+                _activeBodyInterruptible = proposal.Interruptible;
+            }
+        Stage.InvalidateVisual();
+    }
+
+    private void TickFrame()
+    {
+        if (_scene is null || _behavior is null) return;
+        var now = _clock.Elapsed;
+        var dt = Math.Clamp((now - _previousFrame).TotalSeconds, 0, .1);
+        _previousFrame = now;
+        double? lookX = null; double? lookY = null;
+        if (GetCursorPos(out var cursor))
+        {
+            var local = PointFromScreen(new Point(cursor.X, cursor.Y));
+            var dx = local.X - ActualWidth / 2;
+            var dy = local.Y - ActualHeight / 2;
+            const double cursorRadius = 170;
+            if (dx * dx + dy * dy <= cursorRadius * cursorRadius)
+            {
+                lookX = Math.Clamp(dx / cursorRadius, -1, 1);
+                lookY = Math.Clamp(dy / cursorRadius, -1, 1);
+            }
+        }
+        _scene.Update(dt, lookX, lookY);
+        if (_scene.IsWalking && !_userDragging)
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            var bounds = DesktopScreens.GetWindowBounds(hwnd);
+            var work = DesktopScreens.GetCurrentWorkArea(hwnd);
+            var scale = DesktopScreens.GetDpiScale(hwnd);
+            var nextLeft = bounds.Left + (int)Math.Round(_scene.WalkDirection * 34 * scale * dt);
+            if (nextLeft < work.Left || nextLeft + bounds.Width > work.Right)
+            {
+                DesktopScreens.MoveTo(hwnd, Math.Clamp(nextLeft, work.Left, Math.Max(work.Left, work.Right - bounds.Width)), bounds.Top);
+                if (!_manualWalkActive) _scene.ReverseWalk();
+            }
+            else DesktopScreens.MoveTo(hwnd, nextLeft, bounds.Top);
+        }
+        var ambientAction = _scene.TakeAmbientAction();
+        if (!_userDragging && ambientAction is { } name)
+        {
+            var channel = _scene.BodyClipNames.Contains(name) ? BehaviorChannel.Body : BehaviorChannel.Expression;
+            var proposal = new BehaviorProposal(Guid.NewGuid(), Guid.NewGuid(), [new(channel, name)],
+                BehaviorPriority.Autonomous, Interruptible: true, $"ambient:{channel}:{name}",
+                TimeSpan.FromSeconds(channel == BehaviorChannel.Body ? 30 : 10), TimeSpan.FromSeconds(5));
+            _behavior.Submit(proposal, now, out _);
+        }
+        DispatchNextProposal();
+        Stage.InvalidateVisual();
+    }
+
+    private IntPtr WindowProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == WmEnterSizeMove)
+        {
+            _moveLoopActive = true;
+            _gestureStartBounds = ReadNativeRect(DesktopScreens.GetWindowBounds(hwnd));
+            _userDragging = true;
+            _scene?.SetWalkPaused(true);
+            _scene?.SetFastRendering(true);
+            return IntPtr.Zero;
+        }
+        if (message == WmMoving && _moveLoopActive && lParam != IntPtr.Zero)
+        {
+            var proposed = Marshal.PtrToStructure<NativeRect>(lParam);
+            var dpi = DesktopScreens.GetDpiScale(hwnd);
+            var dragThresholdX = (int)Math.Ceiling(SystemParameters.MinimumHorizontalDragDistance * dpi);
+            var dragThresholdY = (int)Math.Ceiling(SystemParameters.MinimumVerticalDragDistance * dpi);
+            if (!_gestureWasDragged && (Math.Abs(proposed.Left - _gestureStartBounds.Left) >= dragThresholdX ||
+                                        Math.Abs(proposed.Top - _gestureStartBounds.Top) >= dragThresholdY))
+            {
+                _gestureWasDragged = true;
+                _userDragging = true;
+                _scene?.SetWalkPaused(true);
+            }
+            return IntPtr.Zero;
+        }
+        if (message == WmExitSizeMove)
+        {
+            _moveLoopActive = false;
+            _userDragging = false;
+            _scene?.SetWalkPaused(false);
+            _scene?.SetFastRendering(false);
+            if (_gestureWasDragged) SaveWindowPosition(hwnd);
+            DispatchPendingReaction();
+            DispatchNextProposal();
+            if (!_mouseDown) _gestureWasDragged = false;
+            return IntPtr.Zero;
+        }
+        if (message == WmCancelMode)
+        {
+            var wasDragged = _gestureWasDragged;
+            _moveLoopActive = false;
+            _userDragging = false;
+            _mouseDown = false;
+            _gestureWasDragged = false;
+            _pendingReaction = null;
+            _scene?.SetWalkPaused(false);
+            _scene?.SetFastRendering(false);
+            if (wasDragged) SaveWindowPosition(hwnd);
+            return IntPtr.Zero;
+        }
+        if (message == WmDisplayChange || message == WmDpiChanged)
+        {
+            Dispatcher.BeginInvoke(EnsureWindowVisible, DispatcherPriority.Loaded);
+            return IntPtr.Zero;
+        }
+        if (message == WmNcMouseMove)
+        {
+            var track = new TrackMouseEventData { Size = (uint)Marshal.SizeOf<TrackMouseEventData>(), Flags = TmeLeave | TmeNonClient, Window = hwnd };
+            TrackMouseEvent(ref track);
+            if (!_pointerInside)
+            {
+                _pointerInside = true;
+                if (_reactionRandom.NextDouble() < .35) QueueInteractionReaction(BehaviorChannel.Body, "perk", BehaviorPriority.Reactive, "hover-enter");
+            }
+            return IntPtr.Zero;
+        }
+        if (message == WmNcMouseLeave)
+        {
+            _pointerInside = false;
+            if (_reactionRandom.NextDouble() < .3) QueueInteractionReaction(BehaviorChannel.Body, "settle", BehaviorPriority.Reactive, "hover-leave");
+            return IntPtr.Zero;
+        }
+        if (message == WmNcRightButtonUp)
+        {
+            handled = true;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (ContextMenu is null) return;
+                ContextMenu.PlacementTarget = Stage;
+                ContextMenu.IsOpen = true;
+            });
+            return IntPtr.Zero;
+        }
+        if (message == WmNcLeftButtonDown)
+        {
+            _mouseDown = true;
+            _gestureWasDragged = false;
+            _mouseDownAt = _clock.Elapsed;
+            GetCursorPos(out _mouseDownPoint);
+            return IntPtr.Zero;
+        }
+        if (message == WmNcLeftButtonDoubleClick)
+        {
+            _mouseDown = false;
+            _gestureWasDragged = false;
+            _lastClickAt = TimeSpan.MinValue;
+            _ignoreNextNcButtonUp = true;
+            QueueInteractionReaction(BehaviorChannel.Body, "perk", BehaviorPriority.UserDirect, "mouse-double-click");
+            handled = true;
+            return IntPtr.Zero;
+        }
+        if (message == WmNcLeftButtonUp)
+        {
+            if (_ignoreNextNcButtonUp) { _ignoreNextNcButtonUp = false; return IntPtr.Zero; }
+            var heldFor = _clock.Elapsed - _mouseDownAt;
+            var gesture = _gestureWasDragged ? PointerGestureKind.Drag : ClassifyCurrentMouseGesture(hwnd, heldFor);
+            if (gesture == PointerGestureKind.Drag) _gestureWasDragged = true;
+            if (_mouseDown && gesture != PointerGestureKind.Drag)
+            {
+                if (gesture == PointerGestureKind.Hold)
+                    QueueInteractionReaction(BehaviorChannel.Body, "tilt", BehaviorPriority.UserDirect, "mouse-hold");
+                else
+                {
+                    var now = _clock.Elapsed;
+                    var dpi = (uint)Math.Round(96 * DesktopScreens.GetDpiScale(hwnd));
+                    var doubleExtentX = GetSystemMetricsForDpi(36, dpi);
+                    var doubleExtentY = GetSystemMetricsForDpi(37, dpi);
+                    var isDoubleClick = _lastClickAt != TimeSpan.MinValue && PointerGesture.IsDoubleClick(
+                        _lastClickPoint.X, _lastClickPoint.Y, _mouseDownPoint.X, _mouseDownPoint.Y,
+                        doubleExtentX, doubleExtentY, now - _lastClickAt, TimeSpan.FromMilliseconds(GetDoubleClickTime()));
+                    if (isDoubleClick)
+                    {
+                        QueueInteractionReaction(BehaviorChannel.Body, "perk", BehaviorPriority.UserDirect, "mouse-double-click");
+                        _lastClickAt = TimeSpan.MinValue;
+                    }
+                    else
+                    {
+                        _keyboardControlEnabled = true;
+                        Dispatcher.BeginInvoke(() => { Stage.Focus(); Keyboard.Focus(Stage); });
+                        QueueInteractionReaction(BehaviorChannel.Body, "tilt", BehaviorPriority.UserRequested, "mouse-click");
+                        if (GetCursorPos(out var releasedAt)) _lastClickPoint = releasedAt;
+                        else _lastClickPoint = _mouseDownPoint;
+                        _lastClickAt = now;
+                    }
+                }
+            }
+            _mouseDown = false;
+            if (!_moveLoopActive) _gestureWasDragged = false;
+            return IntPtr.Zero;
+        }
+        if (message != WmNcHitTest) return IntPtr.Zero;
+
+        var packed = lParam.ToInt64();
+        var screenPoint = new Point(unchecked((short)(packed & 0xFFFF)), unchecked((short)((packed >> 16) & 0xFFFF)));
+        var local = PointFromScreen(screenPoint);
+        var sceneWidth = _scene?.Width ?? 400;
+        var sceneHeight = _scene?.Height ?? 500;
+        var scale = Math.Min(Stage.ActualWidth / sceneWidth, Stage.ActualHeight / sceneHeight);
+        var offsetX = (Stage.ActualWidth - sceneWidth * scale) / 2;
+        var offsetY = (Stage.ActualHeight - sceneHeight * scale) / 2;
+        var characterX = (local.X - offsetX) / scale;
+        var characterY = (local.Y - offsetY) / scale;
+
+        handled = true;
+        var hit = _scene?.HitTest(characterX, characterY) == true;
+        return new IntPtr(hit ? HtCaption : HtTransparent);
+    }
+
+    private void QueueInteractionReaction(BehaviorChannel channel, string action, BehaviorPriority priority, string cooldownKey)
+    {
+        if (_gestureWasDragged || _behavior is null || _scene is null) return;
+        if (_moveLoopActive)
+        {
+            _pendingReaction = (channel, action, priority, cooldownKey);
+            return;
+        }
+        SubmitInteractionReaction(channel, action, priority, cooldownKey);
+    }
+
+    private void SubmitInteractionReaction(BehaviorChannel channel, string action, BehaviorPriority priority, string cooldownKey)
+    {
+        if (_behavior is null || _scene is null) return;
+        var proposal = new BehaviorProposal(Guid.NewGuid(), Guid.NewGuid(), [new(channel, action)], priority,
+            Interruptible: false, cooldownKey, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(8));
+        _behavior.Submit(proposal, _clock.Elapsed, out _);
+        DispatchNextProposal();
+    }
+
+    private void DispatchPendingReaction()
+    {
+        if (_pendingReaction is not { } reaction || _gestureWasDragged) { _pendingReaction = null; return; }
+        _pendingReaction = null;
+        SubmitInteractionReaction(reaction.Channel, reaction.Action, reaction.Priority, reaction.Key);
+    }
+
+    private PointerGestureKind ClassifyCurrentMouseGesture(IntPtr hwnd, TimeSpan heldFor)
+    {
+        if (!GetCursorPos(out var current)) current = _mouseDownPoint;
+        var dpi = DesktopScreens.GetDpiScale(hwnd);
+        var thresholdX = (int)Math.Ceiling(SystemParameters.MinimumHorizontalDragDistance * dpi);
+        var thresholdY = (int)Math.Ceiling(SystemParameters.MinimumVerticalDragDistance * dpi);
+        return PointerGesture.Classify(_mouseDownPoint.X, _mouseDownPoint.Y, current.X, current.Y,
+            thresholdX, thresholdY, heldFor);
+    }
+
+    private void RestoreWindowPosition()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        var bounds = DesktopScreens.GetWindowBounds(hwnd);
+        var displays = DesktopScreens.GetWorkAreas();
+        if (displays.Count == 0) return;
+        var position = WindowPlacement.Restore(WindowPositionStore.Load(), bounds.Width, bounds.Height, displays);
+        DesktopScreens.MoveTo(hwnd, position.Left, position.Top);
+    }
+
+    private void EnsureWindowVisible()
+    {
+        if (!IsLoaded) return;
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        var displays = DesktopScreens.GetWorkAreas();
+        if (displays.Count == 0) return;
+        var bounds = DesktopScreens.GetWindowBounds(hwnd);
+        if (displays.Any(display => bounds.Left >= display.Bounds.Left && bounds.Top >= display.Bounds.Top &&
+                                    bounds.Right <= display.Bounds.Right && bounds.Bottom <= display.Bounds.Bottom)) return;
+        var position = WindowPlacement.KeepVisible(bounds, bounds.Width, bounds.Height, displays);
+        DesktopScreens.MoveTo(hwnd, position.Left, position.Top);
+        SaveWindowPosition(hwnd);
+    }
+
+    private static NativeRect ReadNativeRect(ScreenRect rect) => new() { Left = rect.Left, Top = rect.Top, Right = rect.Right, Bottom = rect.Bottom };
+
+    private static void SaveWindowPosition(IntPtr hwnd)
+    {
+        try { WindowPositionStore.Save(DesktopScreens.GetWindowBounds(hwnd), DesktopScreens.GetWindowMonitorName(hwnd)); }
+        catch (InvalidOperationException) { }
+    }
+
+    private void OnPaintSurface(object? sender, SkiaSharp.Views.Desktop.SKPaintSurfaceEventArgs e)
+    {
+        var canvas = e.Surface.Canvas;
+        canvas.Clear(SKColors.Transparent);
+        if (_scene is null || e.Info.Width <= 0 || e.Info.Height <= 0) return;
+
+        const int supersample = 3;
+        var targetWidth = e.Info.Width * supersample;
+        var targetHeight = e.Info.Height * supersample;
+        if (_supersampleSurface is null || _supersampleWidth != targetWidth || _supersampleHeight != targetHeight)
+        {
+            _supersampleSurface?.Dispose();
+            _supersampleSurface = SKSurface.Create(new SKImageInfo(targetWidth, targetHeight, e.Info.ColorType, e.Info.AlphaType));
+            _supersampleWidth = targetWidth;
+            _supersampleHeight = targetHeight;
+        }
+
+        if (_supersampleSurface is { } ssSurface)
+        {
+            var ssCanvas = ssSurface.Canvas;
+            ssCanvas.Clear(SKColors.Transparent);
+            var ssScale = Math.Min(targetWidth / (float)_scene.Width, targetHeight / (float)_scene.Height);
+            var ssOffsetX = (targetWidth - _scene.Width * ssScale) / 2;
+            var ssOffsetY = (targetHeight - _scene.Height * ssScale) / 2;
+            ssCanvas.Save();
+            ssCanvas.Translate(ssOffsetX, ssOffsetY);
+            ssCanvas.Scale(ssScale);
+            _scene.Draw(ssCanvas);
+            ssCanvas.Restore();
+            ssCanvas.Flush();
+
+            using var snapshot = ssSurface.Snapshot();
+            canvas.DrawImage(snapshot, new SKRect(0, 0, e.Info.Width, e.Info.Height),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            return;
+        }
+
+        var scale = Math.Min(e.Info.Width / (float)_scene.Width, e.Info.Height / (float)_scene.Height);
+        var offsetX = (e.Info.Width - _scene.Width * scale) / 2;
+        var offsetY = (e.Info.Height - _scene.Height * scale) / 2;
+        canvas.Save();
+        canvas.Translate(offsetX, offsetY);
+        canvas.Scale(scale);
+        _scene.Draw(canvas);
+        canvas.Restore();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _frameTimer.Stop();
+        SaveWindowPosition(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        _behavior?.SetOffline();
+        _supersampleSurface?.Dispose();
+        _supersampleSurface = null;
+        _scene?.Dispose();
+        base.OnClosed(e);
+    }
+}

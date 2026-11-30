@@ -1,0 +1,195 @@
+{
+  "source_canvas": [
+    864,
+    486
+  ],
+  "stage_transform": {
+    "scale": 0.964,
+    "offset": [
+      -161,
+      5
+    ]
+  },
+  "layers": [
+    {
+      "id": "shadow",
+      "z": 0,
+      "pivot": [
+        0,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "mane_back",
+      "z": 10,
+      "pivot": [
+        394,
+        224
+      ],
+      "offset": [
+        0,
+        0
+      ],
+      "motion": "idle_mane_back"
+    },
+    {
+      "id": "tail",
+      "z": 20,
+      "pivot": [
+        358,
+        254
+      ],
+      "offset": [
+        0,
+        0
+      ],
+      "motion": "idle_tail"
+    },
+    {
+      "id": "front_leg_far",
+      "z": 30,
+      "pivot": [
+        0,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "hind_leg_far",
+      "z": 40,
+      "pivot": [
+        0,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "body",
+      "z": 50,
+      "pivot": [
+        432,
+        300
+      ],
+      "offset": [
+        0,
+        0
+      ],
+      "motion": "idle_body"
+    },
+    {
+      "id": "neck",
+      "z": 60,
+      "pivot": [
+        450,
+        225
+      ],
+      "offset": [
+        0,
+        0
+      ],
+      "motion": "idle_neck"
+    },
+    {
+      "id": "hind_leg_near",
+      "z": 70,
+      "pivot": [
+        0,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "body_overlap",
+      "z": 80,
+      "pivot": [
+        432,
+        300
+      ],
+      "offset": [
+        0,
+        0
+      ],
+      "motion": "idle_body"
+    },
+    {
+      "id": "front_leg_near",
+      "z": 90,
+      "pivot": [
+        0,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "mane_front_rear",
+      "z": 99,
+      "pivot": [
+        500,
+        140
+      ],
+      "offset": [
+        0,
+        0
+      ],
+      "motion": "idle_mane_front"
+    },
+    {
+      "id": "head",
+      "z": 100,
+      "pivot": [
+        0,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "mane_front",
+      "z": 101,
+      "pivot": [
+        490,
+        180
+      ],
+      "offset": [
+        0,
+        0
+      ],
+      "motion": "idle_mane_front"
+    }
+  ],
+  "frames": [
+    {
+      "shadow": "shadow.svg",
+      "mane_back": "mane_back.svg",
+      "tail": "tail.svg",
+      "front_leg_far": "front_leg_far.svg",
+      "hind_leg_far": "hind_leg_far.svg",
+      "body": "body.svg",
+      "neck": "neck.svg",
+      "hind_leg_near": "hind_leg_near.svg",
+      "body_overlap": "body_overlap.svg",
+      "front_leg_near": "front_leg_near.svg",
+      "mane_front_rear": "mane_front_rear.svg",
+      "head": "head.svg",
+      "mane_front": "mane_front.svg"
+    }
+  ]
+}
