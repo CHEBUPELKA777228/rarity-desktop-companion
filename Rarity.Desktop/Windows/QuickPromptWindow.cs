@@ -11,10 +11,12 @@ internal sealed class QuickPromptWindow : Window
     private readonly TextBox _input;
     private readonly Button _send;
     private readonly Func<string, Task> _submit;
+    private readonly Func<bool> _canSubmit;
 
-    internal QuickPromptWindow(CharacterWindow owner, Func<string, Task> submit)
+    internal QuickPromptWindow(CharacterWindow owner, Func<string, Task> submit, Func<bool> canSubmit)
     {
         _submit = submit;
+        _canSubmit = canSubmit;
         Title = "Спросить Рарити";
         Width = 280;
         Height = 54;
@@ -33,6 +35,7 @@ internal sealed class QuickPromptWindow : Window
         {
             MinHeight = 34,
             MaxHeight = 34,
+            MaxLength = 10000,
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             VerticalContentAlignment = VerticalAlignment.Center,
@@ -107,7 +110,12 @@ internal sealed class QuickPromptWindow : Window
         Closed += (_, _) => { owner.LocationChanged -= OwnerLocationChanged; owner.SizeChanged -= OwnerSizeChanged; };
     }
 
-    internal void FocusInput() => Dispatcher.BeginInvoke(() => { Activate(); _input.Focus(); });
+    internal void FocusInput() => Dispatcher.BeginInvoke(() =>
+    {
+        if (!IsVisible) return;
+        Activate();
+        _input.Focus();
+    });
 
     private void OwnerLocationChanged(object? sender, EventArgs e) { if (IsVisible) PositionUnder((CharacterWindow)Owner); }
     private void OwnerSizeChanged(object sender, SizeChangedEventArgs e) { if (IsVisible) PositionUnder((CharacterWindow)Owner); }
@@ -138,10 +146,15 @@ internal sealed class QuickPromptWindow : Window
     {
         var text = _input.Text.Trim();
         if (text.Length == 0 || !_send.IsEnabled) return;
+        if (!_canSubmit())
+        {
+            _send.ToolTip = "Дождитесь завершения текущего ответа и отправьте сообщение снова.";
+            System.Media.SystemSounds.Beep.Play();
+            return;
+        }
         _send.IsEnabled = false;
-        var send = _submit(text);
         Close();
-        try { await send; }
+        try { await _submit(text); }
         catch { /* DialogueWindow displays request errors in its status line. */ }
     }
 

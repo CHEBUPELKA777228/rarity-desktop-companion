@@ -19,7 +19,9 @@ public sealed class CharacterRuntime
     private readonly Random _random;
     private readonly Dictionary<string, NodePose> _poses = new(StringComparer.Ordinal);
     private double _time;
-    private double _nextBlink = 3.2;
+    private const double MinBlinkIntervalSeconds = 4;
+    private const double MaxBlinkIntervalSeconds = 8;
+    private double _nextBlink;
     private double _blinkStarted = double.NegativeInfinity;
     private readonly double _blinkDurationSeconds;
     private readonly double _walkFrameRate;
@@ -68,7 +70,7 @@ public sealed class CharacterRuntime
         _poses["front_leg_near"] = _poses.GetValueOrDefault("front_leg_near", NodePose.Identity);
         _poses["hind_leg_far"] = _poses.GetValueOrDefault("hind_leg_far", NodePose.Identity);
         _poses["hind_leg_near"] = _poses.GetValueOrDefault("hind_leg_near", NodePose.Identity);
-        _nextBlink = Between(3, 7);
+        _nextBlink = Between(MinBlinkIntervalSeconds, MaxBlinkIntervalSeconds);
         _nextGaze = Between(2, 6);
         _nextGesture = Between(40, 90);
         _nextExpression = Between(20, 40);
@@ -124,7 +126,7 @@ public sealed class CharacterRuntime
         _bodyWeight = 0;
         _bodyReturning = false;
         _bodyHeld = hold;
-        _walkDirection = _random.Next(2) == 0 ? -1 : 1;
+        if (name == "walk" && !hold) _walkDirection = _random.Next(2) == 0 ? -1 : 1;
         _gestureRemaining = name == "walk" ? Between(3.5, 6.5) : _clips[name].DurationMs / 1000;
     }
 
@@ -199,7 +201,11 @@ public sealed class CharacterRuntime
         var gazeTargetY = lookY is { } cursorY ? Math.Clamp(cursorY, -1, 1) * .6 : _gazeTargetY;
         _gazeX += (gazeTargetX - _gazeX) * gazeLerp;
         _gazeY += (gazeTargetY - _gazeY) * gazeLerp;
-        if (_time >= _nextBlink) { _blinkStarted = _time; _nextBlink = _time + Between(3, 7); }
+        if (_time >= _nextBlink)
+        {
+            _blinkStarted = _time;
+            _nextBlink = _time + Between(MinBlinkIntervalSeconds, MaxBlinkIntervalSeconds);
+        }
         var blinkElapsed = _time - _blinkStarted;
         BlinkProgress = blinkElapsed is >= 0 && blinkElapsed < _blinkDurationSeconds
             ? Math.Clamp(blinkElapsed / _blinkDurationSeconds, 0, .999999)

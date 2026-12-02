@@ -121,7 +121,7 @@
           <TextBlock Text="Persona, память и контекст" Style="{StaticResource SectionTitle}"/>
           <WrapPanel Margin="0,0,0,12"><Button Content="Личность Рарити…" Click="OnPersona"/><Button Content="Управление памятью…" Click="OnMemory"/></WrapPanel>
           <CheckBox x:Name="ActiveWindowBox" Content="Передавать модели активное приложение и заголовок окна"/>
-          <TextBlock Text="Выключено по умолчанию. Содержимое экрана и файлы пользователя не собираются." Style="{StaticResource Hint}" Margin="26,2,0,10"/>
+          <TextBlock Text="Передаёт название активного окна." Style="{StaticResource Hint}" Margin="26,2,0,10"/>
         </StackPanel></Border>
 
         <!-- Инструменты -->
@@ -131,6 +131,7 @@
           <CheckBox x:Name="AnimationToolsBox" Content="Разрешить смену выражения и анимацию"/>
           <CheckBox x:Name="MovementToolsBox" Content="Разрешить перемещение персонажа" Margin="0,5,0,10"/>
           <CheckBox x:Name="ComputerToolsBox" Content="Разрешить локальной модели работать с файлами и искать/читать веб-страницы" Margin="0,4,0,4"/>
+          <CheckBox x:Name="ScreenToolsBox" Content="Разрешить модели на этом ПК видеть основной экран и двигать курсор"/>
           <CheckBox x:Name="QuickPromptEnabledBox" Content="Открывать быстрое поле ввода двойным щелчком по Рарити" Margin="0,4,0,4"/>
           <CheckBox x:Name="ShowSpeechBubbleBox" Content="Показывать ответы над Рарити" Margin="0,4,0,4"/>
           <CheckBox x:Name="ConfirmFileWritesBox" Content="Спрашивать перед созданием или перезаписью файлов" Margin="26,2,0,6"/>

@@ -40,6 +40,7 @@ public sealed record AiSettings
     public bool AllowAnimationTools { get; init; }
     public bool AllowMovementTools { get; init; }
     public bool AllowComputerTools { get; init; } = true;
+    public bool AllowScreenTools { get; init; } = true;
     public bool ConfirmFileWrites { get; init; }
     public bool QuickPromptEnabled { get; init; } = true;
     public bool ShowSpeechBubble { get; init; } = true;
@@ -58,7 +59,7 @@ public sealed record AiSettings
 }
 
 /// <summary>A message passed to a compatible chat-completions provider.</summary>
-public sealed record AiMessage(string Role, string Content, string? ToolCallId = null, IReadOnlyList<AiToolCall>? ToolCalls = null);
+public sealed record AiMessage(string Role, string Content, string? ToolCallId = null, IReadOnlyList<AiToolCall>? ToolCalls = null, string? ImageUrl = null);
 public sealed record AiToolDefinition(string Name, string Description, string ParametersJson);
 public sealed record AiToolCall(string Id, string Name, string ArgumentsJson);
 public sealed record AiCompletionResult(string Content, IReadOnlyList<AiToolCall> ToolCalls);

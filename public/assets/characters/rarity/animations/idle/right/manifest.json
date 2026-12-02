@@ -160,7 +160,66 @@
       "offset": [
         0,
         0
-      ]
+      ],
+      "mouth_frames": {
+        "wide": "head-mouth-wide.svg",
+        "round": "head-mouth-round.svg",
+        "teeth": "head-mouth-teeth.svg",
+        "tongue": "head-mouth-tongue.svg",
+        "lip": "head-mouth-lip.svg",
+        "closed": "head-mouth-closed.svg"
+      },
+      "blink_overlay": {
+        "eyes": {
+          "small": [
+            "blink/small-1.svg",
+            "blink/small-2.svg",
+            "blink/small-3.svg",
+            "blink/small-4.svg",
+            "blink/small-5.svg",
+            "blink/small-6.svg"
+          ],
+          "large": [
+            "blink/large-1.svg",
+            "blink/large-2.svg",
+            "blink/large-3.svg",
+            "blink/large-4.svg",
+            "blink/large-5.svg",
+            "blink/large-6.svg"
+          ]
+        },
+        "frames": [
+          {
+            "art": "blink/head-01.svg",
+            "matrices": [
+              [
+                0.27282452,
+                -0.02153993,
+                0.09651109,
+                0.95883575,
+                522.28980334,
+                112.1304693
+              ],
+              [
+                -0.99988925,
+                0.01516669,
+                0.00479119,
+                0.99993897,
+                585.63708256,
+                114.57497513
+              ]
+            ]
+          }
+        ],
+        "mouths": {
+          "wide": "blink/head-mouth-wide.svg",
+          "round": "blink/head-mouth-round.svg",
+          "teeth": "blink/head-mouth-teeth.svg",
+          "tongue": "blink/head-mouth-tongue.svg",
+          "lip": "blink/head-mouth-lip.svg",
+          "closed": "blink/head-mouth-closed.svg"
+        }
+      }
     },
     {
       "id": "mane_front",

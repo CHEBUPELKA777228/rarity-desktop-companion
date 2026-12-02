@@ -36,6 +36,7 @@ public partial class AiSettingsWindow : Window
         AnimationToolsBox.IsChecked = _settings.AllowAnimationTools;
         MovementToolsBox.IsChecked = _settings.AllowMovementTools;
         ComputerToolsBox.IsChecked = _settings.AllowComputerTools;
+        ScreenToolsBox.IsChecked = _settings.AllowScreenTools;
         QuickPromptEnabledBox.IsChecked = _settings.QuickPromptEnabled;
         ShowSpeechBubbleBox.IsChecked = _settings.ShowSpeechBubble;
         ConfirmFileWritesBox.IsChecked = _settings.ConfirmFileWrites;
@@ -203,6 +204,7 @@ public partial class AiSettingsWindow : Window
             AllowAnimationTools = AnimationToolsBox.IsChecked == true,
             AllowMovementTools = MovementToolsBox.IsChecked == true,
             AllowComputerTools = ComputerToolsBox.IsChecked == true,
+            AllowScreenTools = ScreenToolsBox.IsChecked == true,
             QuickPromptEnabled = QuickPromptEnabledBox.IsChecked == true,
             ShowSpeechBubble = ShowSpeechBubbleBox.IsChecked == true,
             ConfirmFileWrites = ConfirmFileWritesBox.IsChecked == true,

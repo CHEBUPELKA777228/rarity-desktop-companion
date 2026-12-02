@@ -12,6 +12,7 @@ internal enum DialoguePhase { Idle, Waiting, Speaking }
 
 public partial class DialogueWindow : Window
 {
+    private const int MessagePageSize = 60;
     private readonly ObservableCollection<Conversation> conversations = [];
     private readonly Action<DialoguePhase> react;
     private readonly Func<string> context;
@@ -24,6 +25,7 @@ public partial class DialogueWindow : Window
     internal bool IsBusy => active is not null;
     private CancellationTokenSource? active;
     private int? editing;
+    private int firstVisibleMessage;
     private bool closed;
 
     internal DialogueWindow(Action<DialoguePhase> react, Func<string> context, Func<AiToolCall, CancellationToken, Task<string>> toolHost,
@@ -52,13 +54,30 @@ public partial class DialogueWindow : Window
         Input.Clear();
         Status.Text = "";
         Heading.Text = Current.Title;
-        Lines.Children.Clear();
-        for (int i = 0; i < Current.Messages.Count; i++) AddLine(i);
+        ShowRecentMessages();
         Controls();
         Scroll.ScrollToEnd();
     }
 
-    private RichTextBox AddLine(int index)
+    private void ShowRecentMessages()
+    {
+        Lines.Children.Clear();
+        firstVisibleMessage = Math.Max(0, Current.Messages.Count - MessagePageSize);
+        for (int i = firstVisibleMessage; i < Current.Messages.Count; i++) AddLine(i);
+        OlderMessages.Visibility = firstVisibleMessage > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void LoadOlderMessages(object sender, RoutedEventArgs e)
+    {
+        var start = Math.Max(0, firstVisibleMessage - MessagePageSize);
+        var previousFirst = Lines.Children.Count > 0 ? (FrameworkElement)Lines.Children[0] : null;
+        for (int index = firstVisibleMessage - 1; index >= start; index--) AddLine(index, prepend: true);
+        firstVisibleMessage = start;
+        OlderMessages.Visibility = start > 0 ? Visibility.Visible : Visibility.Collapsed;
+        previousFirst?.BringIntoView();
+    }
+
+    private RichTextBox AddLine(int index, bool prepend = false)
     {
         var line = Current.Messages[index];
         bool isUser = line.Role == "user";
@@ -83,14 +102,22 @@ public partial class DialogueWindow : Window
             };
             header.Children.Add(edit);
         }
-        Lines.Children.Add(header);
         // Реплика пользователя — компактная карточка, ответ Рарити — открытый текст (как в Codex / Claude Code).
         var body = new RichTextBox { Document = ChatMarkdown.Render(line.Text), IsReadOnly = true, IsDocumentEnabled = true, BorderThickness = new Thickness(isUser || isActivity ? 1 : 0),
             Background = isUser ? (Brush)FindResource("RaisedBrush") : isActivity ? (Brush)FindResource("SurfaceBrush") : Brushes.Transparent,
             BorderBrush = (Brush)FindResource("BorderBrushSoft"),
             Padding = isUser || isActivity ? new Thickness(10, 6, 10, 6) : new Thickness(0, 2, 0, 2),
             Margin = new Thickness(0, 4, 0, 6), VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Lines.Children.Add(body);
+        if (prepend)
+        {
+            Lines.Children.Insert(0, body);
+            Lines.Children.Insert(0, header);
+        }
+        else
+        {
+            Lines.Children.Add(header);
+            Lines.Children.Add(body);
+        }
         return body;
     }
 
@@ -105,6 +132,12 @@ public partial class DialogueWindow : Window
     private bool Save()
     {
         try { DialogueStore.Save(Current); return true; }
+        catch (Exception ex) { Status.Text = "Не удалось сохранить диалог. " + ex.Message; return false; }
+    }
+
+    private async Task<bool> SaveAsync(Conversation chat)
+    {
+        try { await DialogueStore.SaveAsync(chat); return true; }
         catch (Exception ex) { Status.Text = "Не удалось сохранить диалог. " + ex.Message; return false; }
     }
 
@@ -149,6 +182,8 @@ public partial class DialogueWindow : Window
     {
         if (Rarity.Desktop.Services.ThemedDialog.Show(this, "Очистить историю этого диалога?", Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         Current.Messages.Clear(); Lines.Children.Clear(); Input.Clear(); editing = null;
+        firstVisibleMessage = 0;
+        OlderMessages.Visibility = Visibility.Collapsed;
         if (!Current.CustomTitle) Current.Title = Heading.Text = "Новый диалог";
         Status.Text = ""; Chats.Items.Refresh(); Save(); Controls();
     }
@@ -186,35 +221,35 @@ public partial class DialogueWindow : Window
     internal async Task SubmitPromptAsync(string text)
     {
         if (active != null || closed || string.IsNullOrWhiteSpace(text)) return;
-        Input.Text = text.Trim();
-        await Submit(false);
+        await Submit(false, externalText: text.Trim());
     }
 
-    private async Task Submit(bool retry)
+    private async Task Submit(bool retry, string? externalText = null)
     {
         if (active != null || closed) return;
         var chat = Current;
-        int index = retry ? chat.Messages.FindLastIndex(m => m.Role == "user") : editing ?? chat.Messages.Count;
+        int index = retry ? chat.Messages.FindLastIndex(m => m.Role == "user")
+            : (externalText is null ? editing : null) ?? chat.Messages.Count;
         if (index < 0) return;
-        string text = retry ? chat.Messages[index].Text : Input.Text.Trim();
+        string text = retry ? chat.Messages[index].Text : externalText ?? Input.Text.Trim();
         if (text.Length == 0) return;
         chat.Messages.RemoveRange(index, chat.Messages.Count - index);
-        while (Lines.Children.Count > index * 2) Lines.Children.RemoveAt(Lines.Children.Count - 1);
-        chat.Messages.Add(new("user", text)); AddLine(index);
-        var explicitMemory = ExtractExplicitMemory(text);
-        if (explicitMemory is not null)
+        chat.Messages.Add(new("user", text));
+        if (index < firstVisibleMessage) ShowRecentMessages();
+        else
         {
-            try { new MemoryStore().Add(explicitMemory); Status.Text = "Сохранила эту деталь в локальную память."; }
-            catch (Exception ex) { Status.Text = "Не удалось сохранить память: " + ex.Message; }
+            var remainingControls = (index - firstVisibleMessage) * 2;
+            while (Lines.Children.Count > remainingControls) Lines.Children.RemoveAt(Lines.Children.Count - 1);
+            AddLine(index);
         }
+        var explicitMemory = ExtractExplicitMemory(text);
         if (index == 0 && !chat.CustomTitle)
         {
             chat.Title = Heading.Text = string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
             if (chat.Title.Length > 50) chat.Title = Heading.Text = chat.Title[..49] + "…";
             Chats.Items.Refresh();
         }
-        editing = null; Input.Clear();
-        if (!Save()) { Controls(); return; }
+        if (externalText is null) { editing = null; Input.Clear(); }
         var history = chat.Messages.ToArray();
         using var cancel = new CancellationTokenSource();
         active = cancel; Controls(); Status.Text = "Рарити думает…";
@@ -223,10 +258,19 @@ public partial class DialogueWindow : Window
         RichTextBox? body = null;
         System.Windows.Documents.Run? draft = null;
         var responseRendered = false;
+        var responseSaved = false;
         var paint = System.Diagnostics.Stopwatch.StartNew();
         var checkpoint = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            if (!await SaveAsync(chat)) return;
+            cancel.Token.ThrowIfCancellationRequested();
+            if (explicitMemory is not null)
+            {
+                try { await Task.Run(() => new MemoryStore().Add(explicitMemory)); }
+                catch (Exception ex) { Status.Text = "Не удалось сохранить память: " + ex.Message; }
+            }
+            cancel.Token.ThrowIfCancellationRequested();
             react(DialoguePhase.Waiting);
             await foreach (var token in DialogueClient.Reply(history, context(), toolHost, cancel.Token))
             {
@@ -240,7 +284,7 @@ public partial class DialogueWindow : Window
                         var activity = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(token[fileActivityPrefix.Length..]));
                         chat.Messages.Add(new("activity", activity));
                         AddLine(chat.Messages.Count - 1);
-                        Save();
+                        await SaveAsync(chat);
                         Scroll.ScrollToEnd();
                     }
                     catch (FormatException) { }
@@ -265,10 +309,10 @@ public partial class DialogueWindow : Window
                     paint.Restart();
                     await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
                 }
-                if (checkpoint.ElapsedMilliseconds >= 1000)
+                if (checkpoint.ElapsedMilliseconds >= 3000)
                 {
                     chat.Messages[^1] = new("assistant", result.ToString());
-                    Save();
+                    await SaveAsync(chat);
                     checkpoint.Restart();
                 }
             }
@@ -279,11 +323,12 @@ public partial class DialogueWindow : Window
                 if (suggestions.Facts.Count > 0)
                 {
                     result.Clear(); result.Append(suggestions.CleanText);
-                    var memoryStore = new MemoryStore();
-                    IReadOnlyList<MemoryItem> added = memoryStore.Settings is { Enabled: true, AutoSave: true }
-                        ? memoryStore.AddMany(suggestions.Facts.Select(x => (x.Text, x.Category, x.Priority)))
-                        : [];
-                    if (added.Count > 0) Status.Text = $"Сохранила в долговременную память: {added.Count} факта.";
+                    await Task.Run(() =>
+                    {
+                        var memoryStore = new MemoryStore();
+                        if (memoryStore.Settings is { Enabled: true, AutoSave: true })
+                            memoryStore.AddMany(suggestions.Facts.Select(x => (x.Text, x.Category, x.Priority)));
+                    });
                 }
                 var chosenEmotion = ExtractEmotion(result.ToString());
                 if (chosenEmotion is { } mood)
@@ -296,11 +341,21 @@ public partial class DialogueWindow : Window
                 var sources = speech.IndexOf("\n\nИсточники\n", StringComparison.Ordinal);
                 if (sources >= 0) speech = speech[..sources];
                 speech = System.Text.RegularExpressions.Regex.Replace(speech, @"(?m)^URL: https://[^\r\n]+\r?\n?", "").Trim();
-                body.Document = ChatMarkdown.Render(StripAudioTags(result.ToString()));
+                chat.Messages[^1] = new("assistant", StripAudioTags(result.ToString()));
+                body.Document = ChatMarkdown.Render(chat.Messages[^1].Text);
                 responseRendered = true;
-                showResponse(StripAudioTags(speech));
-                await speak(speech, cancel.Token);
-                Status.Text = "";
+                responseSaved = await SaveAsync(chat);
+                cancel.Token.ThrowIfCancellationRequested();
+                try
+                {
+                    showResponse(StripAudioTags(speech));
+                    await speak(speech, cancel.Token);
+                    Status.Text = "";
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancel.IsCancellationRequested)
+                {
+                    Status.Text = "Не удалось озвучить ответ. " + ex.Message;
+                }
             }
         }
         catch (OperationCanceledException) { Status.Text = cancel.IsCancellationRequested ? "Генерация остановлена." : "Истекло время ожидания модели."; }
@@ -312,8 +367,9 @@ public partial class DialogueWindow : Window
                 chat.Messages[^1] = new("assistant", StripAudioTags(result.ToString()));
                 if (!responseRendered) body.Document = ChatMarkdown.Render(chat.Messages[^1].Text);
             }
+            if (!responseSaved && body is not null) await SaveAsync(chat);
             active = null;
-            Save(); Controls(); react(DialoguePhase.Idle);
+            Controls(); react(DialoguePhase.Idle);
             emotion("Neutral");
             if (!closed) Input.Focus();
         }

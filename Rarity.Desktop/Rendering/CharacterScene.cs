@@ -14,6 +14,7 @@ public sealed record WalkLayerSettings(string Id, int Z, int OffsetX, int Offset
 internal sealed class CharacterScene : IDisposable
 {
     private readonly List<CharacterNode> _nodes;
+    private readonly (CharacterNode Node, IReadOnlyList<CharacterNode> Chain)[] _drawNodes;
     private readonly Dictionary<string, SKSvg> _pictures;
     private readonly Dictionary<(string Animation, string Node), SourceFrameSequence> _sourceAnimations;
     private AnimateWalk? _animateWalk;
@@ -23,7 +24,8 @@ internal sealed class CharacterScene : IDisposable
     private readonly AnimateWalk? _idleRight;
     private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _expressionVariants;
     private readonly Dictionary<string, string?> _defaultVariants;
-    private readonly byte[] _alphaMask;
+    private readonly (byte[] Alpha, SKRectI Bounds) _leftMask;
+    private readonly (byte[] Alpha, SKRectI Bounds) _rightMask;
     private readonly CharacterRuntime _runtime;
     private SKSurface? _supersampledSurface;
     private int _supersampledWidth;
@@ -50,6 +52,7 @@ internal sealed class CharacterScene : IDisposable
         Width = width;
         Height = height;
         _nodes = nodes;
+        _drawNodes = nodes.OrderBy(node => node.Z).Select(node => (node, Ancestors(node))).ToArray();
         _pictures = pictures;
         _sourceAnimations = sourceAnimations;
         _animateWalk = animateWalk;
@@ -65,15 +68,24 @@ internal sealed class CharacterScene : IDisposable
         _runtime = runtime;
         _activeExpression = defaultExpression;
         SetExpression(defaultExpression);
+        _leftMask = BuildHitMask(_idleLeft);
+        _rightMask = _idleRight is not null ? BuildHitMask(_idleRight) : _leftMask;
+    }
 
+    private (byte[] Alpha, SKRectI Bounds) BuildHitMask(AnimateWalk? idle)
+    {
+        var (width, height) = (Width, Height);
         using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using (var canvas = new SKCanvas(bitmap))
         {
             canvas.Clear(SKColors.Transparent);
-            Draw(canvas);
+            if (idle is null) Draw(canvas, alreadySupersampled: true);
+            else DrawIdle(canvas, idle);
             canvas.Flush();
         }
-        _alphaMask = new byte[width * height];
+        var mask = new byte[width * height];
+        var pixels = bitmap.GetPixelSpan();
+        var rowBytes = bitmap.RowBytes;
         var minX = width;
         var minY = height;
         var maxX = -1;
@@ -81,22 +93,24 @@ internal sealed class CharacterScene : IDisposable
         for (var y = 0; y < height; y++)
         for (var x = 0; x < width; x++)
         {
-            var alpha = bitmap.GetPixel(x, y).Alpha;
-            _alphaMask[y * width + x] = alpha;
+            var alpha = pixels[y * rowBytes + x * 4 + 3]; // BGRA8888
+            mask[y * width + x] = alpha;
             if (alpha <= 16) continue;
             minX = Math.Min(minX, x);
             minY = Math.Min(minY, y);
             maxX = Math.Max(maxX, x);
             maxY = Math.Max(maxY, y);
         }
-        VisibleBounds = maxX >= minX && maxY >= minY
+        var bounds = maxX >= minX && maxY >= minY
             ? new SKRectI(minX, minY, maxX + 1, maxY + 1)
             : new SKRectI(0, 0, width, height);
+        return (mask, bounds);
     }
 
     public int Width { get; }
     public int Height { get; }
-    public SKRectI VisibleBounds { get; }
+    public string? SpeechMouthPose { get; set; }
+    public SKRectI VisibleBounds => (_runtime.WalkDirection > 0 ? _rightMask : _leftMask).Bounds;
     public IReadOnlySet<string> ExpressionNames { get; }
     public IReadOnlySet<string> BodyClipNames { get; }
     public string? TakeAmbientAction() => _runtime.TakeAmbientAction();
@@ -155,7 +169,8 @@ internal sealed class CharacterScene : IDisposable
     public void SetWalkPaused(bool paused) => _runtime.SetWalkPaused(paused);
 
     public bool HitTest(double x, double y) =>
-        x >= 0 && y >= 0 && x < Width && y < Height && _alphaMask[(int)y * Width + (int)x] > 16;
+        x >= 0 && y >= 0 && x < Width && y < Height &&
+        (_runtime.WalkDirection > 0 ? _rightMask : _leftMask).Alpha[(int)y * Width + (int)x] > 16;
 
     public static CharacterScene Load(string basePath)
     {
@@ -331,13 +346,64 @@ internal sealed class CharacterScene : IDisposable
 
         var layerList = new List<AnimateWalkLayer>();
         var manifestDirectory = Path.GetDirectoryName(manifestPath) ?? string.Empty;
+        string AssetPath(string path) => Path.Combine(manifestDirectory, path).Replace('\\', '/');
         foreach (var definition in root.GetProperty("layers").EnumerateArray())
         {
             var id = definition.GetProperty("id").GetString()!;
             var paths = frames.Select(frame => frame.TryGetValue(id, out var path)
-                ? Path.Combine(manifestDirectory, path).Replace('\\', '/')
+                ? AssetPath(path)
                 : throw new InvalidDataException($"Animate walk frame is missing layer '{id}'.")).ToArray();
-            foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            var mouthFrames = definition.TryGetProperty("mouth_frames", out var mouthElement)
+                ? mouthElement.EnumerateObject().ToDictionary(
+                    property => property.Name,
+                    property => AssetPath(property.Value.GetString()!),
+                    StringComparer.Ordinal)
+                : null;
+            WalkSpeechOverlay? speech = null;
+            if (definition.TryGetProperty("speech_overlay", out var speechElement))
+            {
+                var speechPoses = speechElement.GetProperty("poses").EnumerateObject()
+                    .ToDictionary(item => item.Name, item => AssetPath(item.Value.GetString()!), StringComparer.Ordinal);
+                var speechFrames = speechElement.GetProperty("frames").EnumerateArray().Select(item =>
+                {
+                    return new WalkSpeechFrame(
+                        AssetPath(item.GetProperty("before").GetString()!),
+                        AssetPath(item.GetProperty("after").GetString()!),
+                        ReadSvgMatrix(item.GetProperty("matrix")));
+                }).ToArray();
+                if (speechFrames.Length != frames.Length)
+                    throw new InvalidDataException($"Speech overlay frame count does not match layer '{id}'.");
+                speech = new(speechPoses, speechFrames);
+            }
+            var layerPaths = paths.Concat(mouthFrames?.Values.AsEnumerable() ?? []);
+            if (speech is not null)
+                layerPaths = layerPaths.Concat(speech.Poses.Values)
+                    .Concat(speech.Frames.SelectMany(item => new[] { item.Before, item.After }));
+            BlinkOverlay? blink = null;
+            if (definition.TryGetProperty("blink_overlay", out var blinkElement))
+            {
+                var eyes = blinkElement.GetProperty("eyes");
+                var small = eyes.GetProperty("small").EnumerateArray().Select(item => AssetPath(item.GetString()!)).ToArray();
+                var large = eyes.GetProperty("large").EnumerateArray().Select(item => AssetPath(item.GetString()!)).ToArray();
+                var blinkFrames = blinkElement.GetProperty("frames").EnumerateArray().Select(item =>
+                {
+                    var matrices = item.GetProperty("matrices").EnumerateArray().Select(ReadSvgMatrix).ToArray();
+                    if (matrices.Length != 2) throw new InvalidDataException($"Invalid eye transforms in layer '{id}'.");
+                    return new BlinkFrame(AssetPath(item.GetProperty("art").GetString()!),
+                        item.TryGetProperty("before_mouth", out var before) ? AssetPath(before.GetString()!) : null,
+                        matrices[0], matrices[1]);
+                }).ToArray();
+                if (blinkFrames.Length != frames.Length || small.Length == 0 || small.Length != large.Length)
+                    throw new InvalidDataException($"Incomplete blink animation in layer '{id}'.");
+                var blinkMouths = blinkElement.TryGetProperty("mouths", out var mouthPoses)
+                    ? mouthPoses.EnumerateObject().ToDictionary(item => item.Name, item => AssetPath(item.Value.GetString()!), StringComparer.Ordinal)
+                    : null;
+                blink = new(small, large, blinkFrames, blinkMouths);
+                layerPaths = layerPaths.Concat(small).Concat(large).Concat(blinkFrames.Select(item => item.Art))
+                    .Concat(blinkFrames.Select(item => item.BeforeMouth).OfType<string>())
+                    .Concat(blinkMouths?.Values.AsEnumerable() ?? []);
+            }
+            foreach (var path in layerPaths.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (Path.IsPathRooted(path) || path.Contains("..", StringComparison.Ordinal))
                     throw new InvalidDataException($"Invalid Animate walk layer path: {path}");
@@ -353,12 +419,19 @@ internal sealed class CharacterScene : IDisposable
             var layerOffset = definition.TryGetProperty("offset", out var offsetElement) ? Pair(offsetElement) : (0, 0);
             layerList.Add(new AnimateWalkLayer(id, definition.GetProperty("z").GetInt32(),
                 definition.TryGetProperty("motion", out var motion) ? motion.GetString() : null,
-                pivot.Item1, pivot.Item2, layerOffset.Item1, layerOffset.Item2, paths));
+                pivot.Item1, pivot.Item2, layerOffset.Item1, layerOffset.Item2, paths, mouthFrames, speech, blink));
         }
         var mirrorAxisX = root.TryGetProperty("mirror_axis_x", out var mirrorAxis)
             ? mirrorAxis.GetDouble() : 300d;
         return new AnimateWalk(offset.X, offset.Y, scale, mirrorAxisX, frames.Length,
             layerList.OrderBy(layer => layer.Z).ToArray());
+    }
+
+    private static SKMatrix ReadSvgMatrix(JsonElement transform)
+    {
+        var m = transform.EnumerateArray().Select(value => value.GetSingle()).ToArray();
+        if (m.Length != 6 || m.Any(value => !float.IsFinite(value))) throw new InvalidDataException("Invalid SVG transform.");
+        return new SKMatrix(m[0], m[2], m[4], m[1], m[3], m[5], 0, 0, 1);
     }
 
     private static SourceFrameSequence LoadSourceSequence(string basePath, string pattern, int originX, int originY, double phase,
@@ -460,10 +533,10 @@ internal sealed class CharacterScene : IDisposable
             return;
         }
         // The manifest z values describe a global order, including nodes in different branches.
-        foreach (var node in _nodes.OrderBy(n => n.Z))
+        foreach (var (node, ancestors) in _drawNodes)
         {
             canvas.Save();
-            foreach (var ancestor in Ancestors(node))
+            foreach (var ancestor in ancestors)
             {
                 var pose = _runtime.Poses.GetValueOrDefault(ancestor.Id, NodePose.Identity);
                 canvas.Translate((float)(ancestor.PivotX + pose.X + ancestor.OffsetX),
@@ -498,7 +571,6 @@ internal sealed class CharacterScene : IDisposable
         var frame = (_runtime.WalkFrame % animation.FrameCount + animation.FrameCount) % animation.FrameCount;
         foreach (var layer in animation.Layers)
         {
-            if (_pictures[layer.Paths[frame]].Picture is not { } picture) continue;
             var pose = layer.Motion is { } motion ? _runtime.Poses.GetValueOrDefault(motion, NodePose.Identity) : NodePose.Identity;
             if (layer.Motion is "walk_tail" or "walk_mane")
             {
@@ -527,7 +599,7 @@ internal sealed class CharacterScene : IDisposable
                 canvas.Scale((float)pose.ScaleX, (float)pose.ScaleY);
                 canvas.Translate(-layer.PivotX, -layer.PivotY);
             }
-            canvas.DrawPicture(picture);
+            DrawFaceLayer(canvas, layer, frame);
             canvas.Restore();
         }
     }
@@ -536,7 +608,6 @@ internal sealed class CharacterScene : IDisposable
     {
         foreach (var layer in animation.Layers)
         {
-            if (_pictures[layer.Paths[0]].Picture is not { } picture) continue;
             var pose = layer.Motion is { } motion
                 ? _runtime.Poses.GetValueOrDefault(motion, NodePose.Identity)
                 : NodePose.Identity;
@@ -548,7 +619,45 @@ internal sealed class CharacterScene : IDisposable
             canvas.RotateDegrees((float)pose.RotationDegrees);
             canvas.Scale((float)pose.ScaleX, (float)pose.ScaleY);
             canvas.Translate(-layer.PivotX, -layer.PivotY);
-            canvas.DrawPicture(picture);
+            DrawFaceLayer(canvas, layer, 0);
+            canvas.Restore();
+        }
+    }
+
+    private void DrawFaceLayer(SKCanvas canvas, AnimateWalkLayer layer, int frame)
+    {
+        var blink = _runtime.BlinkProgress.HasValue ? layer.Blink : null;
+        var blinkFrame = blink?.Frames[frame];
+        var mouth = SpeechMouthPose;
+        if (mouth is not null && layer.Speech is { } speech && speech.Poses.TryGetValue(mouth, out var mouthPath))
+        {
+            var overlay = speech.Frames[frame];
+            DrawArt(blinkFrame?.BeforeMouth ?? overlay.Before);
+            DrawTransformed(mouthPath, overlay.Matrix);
+            DrawArt(overlay.After);
+        }
+        else
+        {
+            var mouths = blink?.Mouths ?? layer.MouthFrames;
+            var path = mouth is not null && mouths?.TryGetValue(mouth, out var idleMouth) == true
+                ? idleMouth : blinkFrame?.Art ?? layer.Paths[frame];
+            DrawArt(path);
+        }
+        if (blink is null || blinkFrame is null) return;
+        var phase = Math.Min(blink.Small.Length - 1, (int)(_runtime.BlinkProgress!.Value * blink.Small.Length));
+        DrawTransformed(blink.Small[phase], blinkFrame.Small);
+        DrawTransformed(blink.Large[phase], blinkFrame.Large);
+
+        void DrawArt(string path)
+        {
+            if (_pictures[path].Picture is { } picture) canvas.DrawPicture(picture);
+        }
+
+        void DrawTransformed(string path, SKMatrix matrix)
+        {
+            canvas.Save();
+            canvas.Concat(matrix);
+            DrawArt(path);
             canvas.Restore();
         }
     }
@@ -606,7 +715,7 @@ internal sealed class CharacterScene : IDisposable
         return Math.Min(sequence.Frames.Length - 1, (int)(progress * sequence.Frames.Length));
     }
 
-    private IEnumerable<CharacterNode> Ancestors(CharacterNode node)
+    private IReadOnlyList<CharacterNode> Ancestors(CharacterNode node)
     {
         var chain = new List<CharacterNode> { node };
         var parentId = node.Parent;
@@ -614,6 +723,7 @@ internal sealed class CharacterScene : IDisposable
         {
             var parent = _nodes.FirstOrDefault(candidate => candidate.Id == parentId);
             if (parent is null) break;
+            if (chain.Contains(parent)) throw new InvalidDataException($"Cyclic character node hierarchy: {node.Id}");
             chain.Add(parent);
             parentId = parent.Parent;
         }
@@ -666,7 +776,11 @@ internal sealed class CharacterScene : IDisposable
     private sealed record AnimateWalk(int OffsetX, int OffsetY, double Scale, double MirrorAxisX,
         int FrameCount, AnimateWalkLayer[] Layers);
     private sealed record AnimateWalkLayer(string Id, int Z, string? Motion, int PivotX, int PivotY,
-        int OffsetX, int OffsetY, string[] Paths);
+        int OffsetX, int OffsetY, string[] Paths, IReadOnlyDictionary<string, string>? MouthFrames, WalkSpeechOverlay? Speech, BlinkOverlay? Blink);
+    private sealed record WalkSpeechOverlay(IReadOnlyDictionary<string, string> Poses, WalkSpeechFrame[] Frames);
+    private sealed record WalkSpeechFrame(string Before, string After, SKMatrix Matrix);
+    private sealed record BlinkOverlay(string[] Small, string[] Large, BlinkFrame[] Frames, IReadOnlyDictionary<string, string>? Mouths);
+    private sealed record BlinkFrame(string Art, string? BeforeMouth, SKMatrix Small, SKMatrix Large);
 
     private sealed class CharacterNode(string id, string? parent, int pivotX, int pivotY, int z, (int X, int Y) offset)
     {

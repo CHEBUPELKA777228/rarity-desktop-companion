@@ -275,7 +275,7 @@
     "walk": "clips/walk.json"
   },
   "idle_directions": {
-    "left": "animations/idle/left/manifest.json",
+    "left": "animations/idle/fal-left/manifest.json",
     "right": "animations/idle/right/manifest.json"
   },
   "expressions": "expressions.json",
@@ -367,9 +367,8 @@
     "alpha_threshold": 16,
     "mask_max_size": 256
   },
-  "animate_walk": "animations/walk_new_folder/manifest.json",
   "walk_directions": {
-    "left": "animations/walk1/breathing.json",
+    "left": "animations/walking/manifest.json",
     "right": "animations/walk2/breathing.json"
   }
 }

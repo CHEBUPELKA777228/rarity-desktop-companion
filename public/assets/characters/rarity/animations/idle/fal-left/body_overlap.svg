@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" preserveAspectRatio="none" x="0px" y="0px" width="864px" height="486px" viewBox="0 0 864 486"><defs>
+<g id="RY_Torso_overlap__0_Layer0_0_FILL">
+<path fill="#BEC2C3" stroke="none" d=" M 7.75 9.7 Q 12.2982421875 0.763671875 10.25 -8.95 9.4009765625 1.9046875 5.35 8.95 1.346875 16.0353515625 -1.8 17.3 L -1.8 20.65 Q 3.2017578125 18.636328125 7.75 9.7 Z" />
+
+<path fill="#ECEFF1" stroke="none" d=" M 10.15 -10.1 L 10.2 -10.75 Q 5.149609375 -26.5466796875 -4.5 -21.1 -19.25 -8 -1.8 17.3 1.346875 16.0353515625 5.35 8.95 9.4009765625 1.9046875 10.25 -8.95 10.15 -8.65 10.15 -10.1 Z" />
+</g>
+
+</defs>
+
+<g transform="matrix( 1, 0, 0, 1, 454.45,241.1) "><g transform="matrix( 1, 0, 0, 1, 2.05,39.2) ">
+<g transform="matrix( 1, 0, 0, 1, 0,0) ">
+<use xlink:href="#RY_Torso_overlap__0_Layer0_0_FILL" />
+</g>
+</g>
+
+</g></svg>

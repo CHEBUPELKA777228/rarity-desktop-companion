@@ -98,18 +98,16 @@ internal sealed class MemoryStore
         {
             _ = ReadItems();
             if (cachedById is null) return [];
-            var candidateIds = new HashSet<Guid>(priorityIndex);
+            var matchesById = new Dictionary<Guid, int>();
             foreach (var term in terms)
-                if (tokenIndex.TryGetValue(term, out var ids)) candidateIds.UnionWith(ids);
-            return candidateIds.Select(id => cachedById.TryGetValue(id, out var item) ? item : null)
-                .Where(item => item is not null).Select(item => item!)
-                .Select(item =>
-            {
-                var matches = terms.Count(term => tokenIndex.TryGetValue(term, out var ids) && ids.Contains(item.Id));
-                return new { Item = item, Matches = matches, Score = matches * 4 + item.Priority };
-            })
-            .Where(x => x.Matches > 0 || x.Item.Priority >= 3)
-            .OrderByDescending(x => x.Score).ThenByDescending(x => x.Item.UpdatedUtc ?? x.Item.CreatedUtc).Take(limit).Select(x => x.Item).ToArray();
+                if (tokenIndex.TryGetValue(term, out var ids))
+                    foreach (var id in ids) matchesById[id] = matchesById.GetValueOrDefault(id) + 1;
+            foreach (var id in priorityIndex) matchesById.TryAdd(id, 0);
+            return matchesById
+                .Select(match => (Item: cachedById[match.Key], Matches: match.Value))
+                .OrderByDescending(x => x.Matches * 4 + x.Item.Priority)
+                .ThenByDescending(x => x.Item.UpdatedUtc ?? x.Item.CreatedUtc)
+                .Take(limit).Select(x => x.Item).ToArray();
         }
     }
     private static string Normalize(string value) => string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();

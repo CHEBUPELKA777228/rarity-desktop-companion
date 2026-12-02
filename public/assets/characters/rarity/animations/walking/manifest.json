@@ -1,0 +1,789 @@
+{
+  "source_canvas": [
+    864,
+    486
+  ],
+  "frame_rate": 24,
+  "loop": true,
+  "stage_transform": {
+    "scale": 0.964,
+    "offset": [
+      -175,
+      -60
+    ]
+  },
+  "layers": [
+    {
+      "id": "shadow",
+      "z": 0
+    },
+    {
+      "id": "hind_far",
+      "z": 1
+    },
+    {
+      "id": "front_far",
+      "z": 2
+    },
+    {
+      "id": "body",
+      "z": 3,
+      "blink_overlay": {
+        "eyes": {
+          "small": [
+            "blink/small-1.svg",
+            "blink/small-2.svg",
+            "blink/small-3.svg",
+            "blink/small-4.svg",
+            "blink/small-5.svg",
+            "blink/small-6.svg"
+          ],
+          "large": [
+            "blink/large-1.svg",
+            "blink/large-2.svg",
+            "blink/large-3.svg",
+            "blink/large-4.svg",
+            "blink/large-5.svg",
+            "blink/large-6.svg"
+          ]
+        },
+        "frames": [
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          },
+          {
+            "art": "blink/body-01.svg",
+            "matrices": [
+              [
+                -0.28164673,
+                -0.02023315,
+                -0.09484863,
+                0.95932007,
+                376.46962891,
+                175.82304687
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                311.6,
+                179.1
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "hind_near",
+      "z": 4
+    },
+    {
+      "id": "front_near",
+      "z": 5
+    },
+    {
+      "id": "mane",
+      "z": 6
+    }
+  ],
+  "frames": [
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-01.svg",
+      "front_far": "front_far-01.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-01.svg",
+      "front_near": "front_near-01.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-02.svg",
+      "front_far": "front_far-02.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-02.svg",
+      "front_near": "front_near-02.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-03.svg",
+      "front_far": "front_far-03.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-03.svg",
+      "front_near": "front_near-03.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-04.svg",
+      "front_far": "front_far-04.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-04.svg",
+      "front_near": "front_near-04.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-05.svg",
+      "front_far": "front_far-05.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-05.svg",
+      "front_near": "front_near-05.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-06.svg",
+      "front_far": "front_far-06.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-06.svg",
+      "front_near": "front_near-06.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-07.svg",
+      "front_far": "front_far-07.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-07.svg",
+      "front_near": "front_near-07.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-08.svg",
+      "front_far": "front_far-08.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-08.svg",
+      "front_near": "front_near-08.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-09.svg",
+      "front_far": "front_far-09.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-09.svg",
+      "front_near": "front_near-09.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-10.svg",
+      "front_far": "front_far-10.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-10.svg",
+      "front_near": "front_near-10.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-11.svg",
+      "front_far": "front_far-11.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-11.svg",
+      "front_near": "front_near-11.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-12.svg",
+      "front_far": "front_far-12.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-12.svg",
+      "front_near": "front_near-12.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-13.svg",
+      "front_far": "front_far-13.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-13.svg",
+      "front_near": "front_near-13.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-14.svg",
+      "front_far": "front_far-14.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-14.svg",
+      "front_near": "front_near-14.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-15.svg",
+      "front_far": "front_far-15.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-15.svg",
+      "front_near": "front_near-15.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-16.svg",
+      "front_far": "front_far-16.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-16.svg",
+      "front_near": "front_near-16.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-17.svg",
+      "front_far": "front_far-17.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-17.svg",
+      "front_near": "front_near-17.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-18.svg",
+      "front_far": "front_far-18.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-18.svg",
+      "front_near": "front_near-18.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-19.svg",
+      "front_far": "front_far-19.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-19.svg",
+      "front_near": "front_near-19.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-20.svg",
+      "front_far": "front_far-20.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-20.svg",
+      "front_near": "front_near-20.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-21.svg",
+      "front_far": "front_far-21.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-21.svg",
+      "front_near": "front_near-21.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-22.svg",
+      "front_far": "front_far-22.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-22.svg",
+      "front_near": "front_near-22.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-23.svg",
+      "front_far": "front_far-23.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-23.svg",
+      "front_near": "front_near-23.svg",
+      "mane": "mane-01.svg"
+    },
+    {
+      "shadow": "shadow-01.svg",
+      "hind_far": "hind_far-24.svg",
+      "front_far": "front_far-24.svg",
+      "body": "body-01.svg",
+      "hind_near": "hind_near-24.svg",
+      "front_near": "front_near-24.svg",
+      "mane": "mane-01.svg"
+    }
+  ]
+}

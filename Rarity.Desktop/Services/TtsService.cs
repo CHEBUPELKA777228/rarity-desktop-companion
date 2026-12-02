@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -14,6 +15,13 @@ internal sealed class TtsService
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private MediaPlayer? player;
     private CancellationTokenSource? active;
+    private MouthCue[] mouthCues = [];
+    private bool playing;
+
+    public bool IsSpeaking => playing;
+    public string? CurrentMouthPose => playing && player is { } media
+        ? SpeechMouthTimeline.At(mouthCues, media.Position.TotalSeconds)
+        : null;
 
     public sealed record Voice(string VoiceId, string Name);
 
@@ -41,12 +49,13 @@ internal sealed class TtsService
         var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         active = linked;
         var token = linked.Token;
+        MediaPlayer? ownedPlayer = null;
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Rarity", "AI", "cache");
-        Directory.CreateDirectory(directory);
         var eleven = settings.TtsProvider == TtsProviderKind.ElevenLabs;
         var file = Path.Combine(directory, "speech-" + Guid.NewGuid().ToString("N") + (eleven ? ".mp3" : ".wav"));
         try
         {
+            Directory.CreateDirectory(directory);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 5, 600)));
             var spokenText=text.Length>8000?text[..8000]:text;
@@ -67,33 +76,59 @@ internal sealed class TtsService
                 if(!url.EndsWith("/audio/speech",StringComparison.OrdinalIgnoreCase))url+="/audio/speech";
                 payload=JsonSerializer.Serialize(new { model=settings.TtsModel,input=spokenText,voice=settings.TtsVoice,response_format="wav",speed=Math.Clamp(settings.TtsSpeed,.25,4) });
             }
-            using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(payload, Encoding.UTF8, "application/json") };
-            if(eleven) request.Headers.TryAddWithoutValidation("xi-api-key",apiKey);
-            else if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            response.EnsureSuccessStatusCode();
-            await using (var output = File.Create(file)) await response.Content.CopyToAsync(output, timeout.Token);
+            var cues = await DownloadSpeechAsync(url, payload, file, eleven, apiKey, timeout.Token);
             token.ThrowIfCancellationRequested();
 
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var media = new MediaPlayer();
+            var media = ownedPlayer = new MediaPlayer();
             media.Volume = Math.Clamp(settings.TtsVolume, 0, 1);
             player = media;
-            EventHandler opened = (_, _) => media.Play();
-            EventHandler ended = (_, _) => completion.TrySetResult();
-            EventHandler<ExceptionEventArgs> failed = (_, e) => completion.TrySetException(e.ErrorException ?? new IOException("Не удалось воспроизвести речь."));
+            EventHandler opened = (_, _) =>
+            {
+                if (token.IsCancellationRequested || !ReferenceEquals(player, media)) return;
+                mouthCues = cues.Length > 0 || !media.NaturalDuration.HasTimeSpan
+                    ? cues : SpeechMouthTimeline.Estimate(spokenText, media.NaturalDuration.TimeSpan.TotalSeconds);
+                playing = true;
+                media.Play();
+            };
+            EventHandler ended = (_, _) =>
+            {
+                if (ReferenceEquals(player, media)) playing = false;
+                completion.TrySetResult();
+            };
+            EventHandler<ExceptionEventArgs> failed = (_, e) =>
+            {
+                if (ReferenceEquals(player, media)) playing = false;
+                completion.TrySetException(e.ErrorException ?? new IOException("Не удалось воспроизвести речь."));
+            };
             media.MediaOpened += opened;
             media.MediaEnded += ended;
             media.MediaFailed += failed;
             using var registration = token.Register(() => completion.TrySetCanceled(token));
-            media.Open(new Uri(file));
-            await completion.Task;
-            media.MediaOpened -= opened; media.MediaEnded -= ended; media.MediaFailed -= failed;
-            media.Close(); player = null;
+            try
+            {
+                media.Open(new Uri(file));
+                await completion.Task;
+            }
+            finally
+            {
+                media.MediaOpened -= opened;
+                media.MediaEnded -= ended;
+                media.MediaFailed -= failed;
+            }
         }
         finally
         {
-            if (player is { } media) { media.Stop(); media.Close(); player = null; }
+            if (ownedPlayer is not null)
+            {
+                if (ReferenceEquals(player, ownedPlayer))
+                {
+                    player = null;
+                    playing = false;
+                    mouthCues = [];
+                }
+                ownedPlayer.Close();
+            }
             linked.Dispose();
             if (ReferenceEquals(active, linked)) active = null;
             try { File.Delete(file); } catch (IOException) { }
@@ -102,8 +137,47 @@ internal sealed class TtsService
 
     public void Cancel()
     {
+        playing = false;
+        mouthCues = [];
         try { active?.Cancel(); } catch (ObjectDisposedException) { }
         try { player?.Stop(); } catch (InvalidOperationException) { }
+    }
+
+    private static async Task<MouthCue[]> DownloadSpeechAsync(string url, string payload, string file,
+        bool eleven, string? apiKey, CancellationToken token)
+    {
+        async Task<HttpResponseMessage> SendAsync(string address)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, address)
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            };
+            if (eleven) request.Headers.TryAddWithoutValidation("xi-api-key", apiKey);
+            else if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            return await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        }
+
+        if (eleven)
+        {
+            var query = url.IndexOf('?');
+            var timedUrl = url.Insert(query < 0 ? url.Length : query, "/with-timestamps");
+            using var timed = await SendAsync(timedUrl).ConfigureAwait(false);
+            if (timed.IsSuccessStatusCode)
+            {
+                await using var stream = await timed.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+                using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token).ConfigureAwait(false);
+                var audio = document.RootElement.GetProperty("audio_base64").GetBytesFromBase64();
+                await File.WriteAllBytesAsync(file, audio, token).ConfigureAwait(false);
+                return SpeechMouthTimeline.Read(document.RootElement);
+            }
+            if (timed.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.UnprocessableEntity))
+                timed.EnsureSuccessStatusCode();
+        }
+        using var response = await SendAsync(url).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
+        await response.Content.CopyToAsync(output, token).ConfigureAwait(false);
+        return [];
     }
 
     private static string NormalizeElevenLabsBaseUrl(string baseUrl)

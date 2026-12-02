@@ -14,6 +14,7 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
     private static readonly HttpClient Client = CreateSharedClient();
+    private static readonly HttpClient VisionClient = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
     public async Task<IReadOnlyList<string>> GetModelsAsync(AiProviderEndpoint endpoint, CancellationToken cancellationToken)
     {
@@ -40,6 +41,7 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
     {
         using var timeout = CreateTimeout(request.Endpoint, cancellationToken);
         var uri = BuildEndpoint(request.Endpoint.BaseUrl, "chat/completions");
+        var hasImage = request.Messages.Any(m => m.ImageUrl is not null);
         var payload = new
         {
             model = request.Model,
@@ -48,13 +50,16 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
             top_p = request.TopP,
             max_tokens = request.MaxTokens,
             stream = request.Streaming,
+            reasoning_effort = hasImage ? "none" : null,
+            chat_template_kwargs = hasImage ? new { enable_thinking = false } : null,
         };
         using var message = new HttpRequestMessage(HttpMethod.Post, uri)
         {
             Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json"),
         };
         AddApiKey(message, request.Endpoint.ApiKey);
-        using var response = await Client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+        var client = hasImage ? VisionClient : Client;
+        using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
         await EnsureSuccessAsync(response, timeout.Token).ConfigureAwait(false);
 
         if (!request.Streaming)
@@ -133,6 +138,11 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
         if (m.ToolCalls is { Count: > 0 })
             return (object)new { role = m.Role, content = (string?)null, tool_calls = m.ToolCalls.Select(c => new { id = c.Id, type = "function", function = new { name = c.Name, arguments = c.ArgumentsJson } }).ToArray() };
         if (m.ToolCallId is not null) return new { role = "tool", tool_call_id = m.ToolCallId, content = m.Content };
+        if (m.ImageUrl is not null) return new { role = m.Role, content = new object[]
+        {
+            new { type = "text", text = m.Content },
+            new { type = "image_url", image_url = new { url = m.ImageUrl } }
+        }};
         return new { role = m.Role, content = m.Content };
     }).ToArray();
 

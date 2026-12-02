@@ -67,7 +67,11 @@
    </Border>
 
    <ScrollViewer x:Name="Scroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel x:Name="Lines" MaxWidth="820" Margin="24,14,24,14"/>
+    <StackPanel MaxWidth="820" Margin="24,14,24,14">
+     <Button x:Name="OlderMessages" Content="Показать предыдущие сообщения" Click="LoadOlderMessages" Visibility="Collapsed"
+             Style="{StaticResource GhostButton}" HorizontalAlignment="Center"/>
+     <StackPanel x:Name="Lines"/>
+    </StackPanel>
    </ScrollViewer>
 
    <Border Grid.Row="2" Margin="24,6,24,18" MaxWidth="820">
