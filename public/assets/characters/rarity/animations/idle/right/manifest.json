@@ -147,7 +147,60 @@
         0,
         0
       ],
-      "motion": "idle_mane_front"
+      "motion": "idle_mane_front",
+      "head_turn_toward": [
+        "head-turn/mane_front_rear-toward-01.svg",
+        "head-turn/mane_front_rear-toward-02.svg",
+        "head-turn/mane_front_rear-toward-03.svg",
+        "head-turn/mane_front_rear-toward-04.svg",
+        "head-turn/mane_front_rear-toward-05.svg",
+        "head-turn/mane_front_rear-toward-06.svg",
+        "head-turn/mane_front_rear-toward-07.svg",
+        "head-turn/mane_front_rear-toward-08.svg",
+        "head-turn/mane_front_rear-toward-09.svg",
+        "head-turn/mane_front_rear-toward-10.svg",
+        "head-turn/mane_front_rear-toward-11.svg",
+        "head-turn/mane_front_rear-toward-12.svg",
+        "head-turn/mane_front_rear-toward-13.svg",
+        "head-turn/mane_front_rear-toward-14.svg",
+        "head-turn/mane_front_rear-toward-15.svg",
+        "head-turn/mane_front_rear-toward-16.svg",
+        "head-turn/mane_front_rear-toward-17.svg",
+        "head-turn/mane_front_rear-toward-18.svg",
+        "head-turn/mane_front_rear-toward-19.svg",
+        "head-turn/mane_front_rear-toward-20.svg",
+        "head-turn/mane_front_rear-toward-21.svg",
+        "head-turn/mane_front_rear-toward-22.svg",
+        "head-turn/mane_front_rear-toward-23.svg",
+        "head-turn/mane_front_rear-toward-24.svg"
+      ],
+      "head_turn_away": [
+        "head-turn/mane_front_rear-away-01.svg",
+        "head-turn/mane_front_rear-away-02.svg",
+        "head-turn/mane_front_rear-away-03.svg",
+        "head-turn/mane_front_rear-away-04.svg",
+        "head-turn/mane_front_rear-away-05.svg",
+        "head-turn/mane_front_rear-away-06.svg",
+        "head-turn/mane_front_rear-away-07.svg",
+        "head-turn/mane_front_rear-away-08.svg",
+        "head-turn/mane_front_rear-away-09.svg",
+        "head-turn/mane_front_rear-away-10.svg",
+        "head-turn/mane_front_rear-away-11.svg",
+        "head-turn/mane_front_rear-away-12.svg",
+        "head-turn/mane_front_rear-away-13.svg",
+        "head-turn/mane_front_rear-away-14.svg",
+        "head-turn/mane_front_rear-away-15.svg",
+        "head-turn/mane_front_rear-away-16.svg",
+        "head-turn/mane_front_rear-away-17.svg",
+        "head-turn/mane_front_rear-away-18.svg",
+        "head-turn/mane_front_rear-away-19.svg",
+        "head-turn/mane_front_rear-away-20.svg",
+        "head-turn/mane_front_rear-away-21.svg",
+        "head-turn/mane_front_rear-away-22.svg",
+        "head-turn/mane_front_rear-away-23.svg",
+        "head-turn/mane_front_rear-away-24.svg"
+      ],
+      "head_sway": true
     },
     {
       "id": "head",
@@ -219,6 +272,101 @@
           "lip": "blink/head-mouth-lip.svg",
           "closed": "blink/head-mouth-closed.svg"
         }
+      },
+      "head_turn_toward": [
+        "head-turn/head-toward-01.svg",
+        "head-turn/head-toward-02.svg",
+        "head-turn/head-toward-03.svg",
+        "head-turn/head-toward-04.svg",
+        "head-turn/head-toward-05.svg",
+        "head-turn/head-toward-06.svg",
+        "head-turn/head-toward-07.svg",
+        "head-turn/head-toward-08.svg",
+        "head-turn/head-toward-09.svg",
+        "head-turn/head-toward-10.svg",
+        "head-turn/head-toward-11.svg",
+        "head-turn/head-toward-12.svg",
+        "head-turn/head-toward-13.svg",
+        "head-turn/head-toward-14.svg",
+        "head-turn/head-toward-15.svg",
+        "head-turn/head-toward-16.svg",
+        "head-turn/head-toward-17.svg",
+        "head-turn/head-toward-18.svg",
+        "head-turn/head-toward-19.svg",
+        "head-turn/head-toward-20.svg",
+        "head-turn/head-toward-21.svg",
+        "head-turn/head-toward-22.svg",
+        "head-turn/head-toward-23.svg",
+        "head-turn/head-toward-24.svg"
+      ],
+      "head_turn_away": [
+        "head-turn/head-away-01.svg",
+        "head-turn/head-away-02.svg",
+        "head-turn/head-away-03.svg",
+        "head-turn/head-away-04.svg",
+        "head-turn/head-away-05.svg",
+        "head-turn/head-away-06.svg",
+        "head-turn/head-away-07.svg",
+        "head-turn/head-away-08.svg",
+        "head-turn/head-away-09.svg",
+        "head-turn/head-away-10.svg",
+        "head-turn/head-away-11.svg",
+        "head-turn/head-away-12.svg",
+        "head-turn/head-away-13.svg",
+        "head-turn/head-away-14.svg",
+        "head-turn/head-away-15.svg",
+        "head-turn/head-away-16.svg",
+        "head-turn/head-away-17.svg",
+        "head-turn/head-away-18.svg",
+        "head-turn/head-away-19.svg",
+        "head-turn/head-away-20.svg",
+        "head-turn/head-away-21.svg",
+        "head-turn/head-away-22.svg",
+        "head-turn/head-away-23.svg",
+        "head-turn/head-away-24.svg"
+      ],
+      "head_sway": true,
+      "expression_frames": {
+        "happy": [
+          "expression/happy-01.svg",
+          "expression/happy-02.svg",
+          "expression/happy-03.svg",
+          "expression/happy-04.svg",
+          "expression/happy-05.svg",
+          "expression/happy-06.svg",
+          "expression/happy-07.svg",
+          "expression/happy-08.svg"
+        ],
+        "curious": [
+          "expression/curious-01.svg",
+          "expression/curious-02.svg",
+          "expression/curious-03.svg",
+          "expression/curious-04.svg",
+          "expression/curious-05.svg",
+          "expression/curious-06.svg",
+          "expression/curious-07.svg",
+          "expression/curious-08.svg"
+        ],
+        "gaze-left": [
+          "expression/gaze-left-01.svg",
+          "expression/gaze-left-02.svg",
+          "expression/gaze-left-03.svg",
+          "expression/gaze-left-04.svg",
+          "expression/gaze-left-05.svg",
+          "expression/gaze-left-06.svg",
+          "expression/gaze-left-07.svg",
+          "expression/gaze-left-08.svg"
+        ],
+        "gaze-right": [
+          "expression/gaze-right-01.svg",
+          "expression/gaze-right-02.svg",
+          "expression/gaze-right-03.svg",
+          "expression/gaze-right-04.svg",
+          "expression/gaze-right-05.svg",
+          "expression/gaze-right-06.svg",
+          "expression/gaze-right-07.svg",
+          "expression/gaze-right-08.svg"
+        ]
       }
     },
     {
@@ -232,7 +380,60 @@
         0,
         0
       ],
-      "motion": "idle_mane_front"
+      "motion": "idle_mane_front",
+      "head_turn_toward": [
+        "head-turn/mane_front-toward-01.svg",
+        "head-turn/mane_front-toward-02.svg",
+        "head-turn/mane_front-toward-03.svg",
+        "head-turn/mane_front-toward-04.svg",
+        "head-turn/mane_front-toward-05.svg",
+        "head-turn/mane_front-toward-06.svg",
+        "head-turn/mane_front-toward-07.svg",
+        "head-turn/mane_front-toward-08.svg",
+        "head-turn/mane_front-toward-09.svg",
+        "head-turn/mane_front-toward-10.svg",
+        "head-turn/mane_front-toward-11.svg",
+        "head-turn/mane_front-toward-12.svg",
+        "head-turn/mane_front-toward-13.svg",
+        "head-turn/mane_front-toward-14.svg",
+        "head-turn/mane_front-toward-15.svg",
+        "head-turn/mane_front-toward-16.svg",
+        "head-turn/mane_front-toward-17.svg",
+        "head-turn/mane_front-toward-18.svg",
+        "head-turn/mane_front-toward-19.svg",
+        "head-turn/mane_front-toward-20.svg",
+        "head-turn/mane_front-toward-21.svg",
+        "head-turn/mane_front-toward-22.svg",
+        "head-turn/mane_front-toward-23.svg",
+        "head-turn/mane_front-toward-24.svg"
+      ],
+      "head_turn_away": [
+        "head-turn/mane_front-away-01.svg",
+        "head-turn/mane_front-away-02.svg",
+        "head-turn/mane_front-away-03.svg",
+        "head-turn/mane_front-away-04.svg",
+        "head-turn/mane_front-away-05.svg",
+        "head-turn/mane_front-away-06.svg",
+        "head-turn/mane_front-away-07.svg",
+        "head-turn/mane_front-away-08.svg",
+        "head-turn/mane_front-away-09.svg",
+        "head-turn/mane_front-away-10.svg",
+        "head-turn/mane_front-away-11.svg",
+        "head-turn/mane_front-away-12.svg",
+        "head-turn/mane_front-away-13.svg",
+        "head-turn/mane_front-away-14.svg",
+        "head-turn/mane_front-away-15.svg",
+        "head-turn/mane_front-away-16.svg",
+        "head-turn/mane_front-away-17.svg",
+        "head-turn/mane_front-away-18.svg",
+        "head-turn/mane_front-away-19.svg",
+        "head-turn/mane_front-away-20.svg",
+        "head-turn/mane_front-away-21.svg",
+        "head-turn/mane_front-away-22.svg",
+        "head-turn/mane_front-away-23.svg",
+        "head-turn/mane_front-away-24.svg"
+      ],
+      "head_sway": true
     }
   ],
   "frames": [
@@ -251,5 +452,23 @@
       "head": "head.svg",
       "mane_front": "mane_front.svg"
     }
-  ]
+  ],
+  "head_turn_lean": {
+    "pivot": [
+      500,
+      239
+    ],
+    "degrees": -9
+  },
+  "head_sway_pivot": [
+    500,
+    239
+  ],
+  "horn_magic": {
+    "position": [
+      529.25,
+      158.22
+    ],
+    "angle": 40
+  }
 }

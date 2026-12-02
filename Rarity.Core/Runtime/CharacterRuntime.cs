@@ -85,7 +85,9 @@ public sealed class CharacterRuntime
     public bool HasWalkPose => _bodyClip == "walk" && !_bodyReturning;
     // The exported walk poses are meant to read as deliberate hoof steps, not
     // as a 24 fps symbol loop. Keep the source frames, but hold each pose longer.
-    public int WalkFrame => (int)Math.Floor(_bodyTime * _walkFrameRate / 1000);
+    public double WalkFramePosition => _bodyTime * _walkFrameRate / 1000;
+    public int WalkFrame => (int)Math.Floor(WalkFramePosition);
+    public double AnimationTime => _time;
     public double? BlinkProgress { get; private set; }
     public bool IsBodyActionActive => _bodyClip is not null;
     public int WalkDirection => _walkDirection;

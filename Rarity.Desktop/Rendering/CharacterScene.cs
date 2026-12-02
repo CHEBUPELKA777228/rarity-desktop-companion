@@ -110,6 +110,19 @@ internal sealed class CharacterScene : IDisposable
     public int Width { get; }
     public int Height { get; }
     public string? SpeechMouthPose { get; set; }
+    public double IdleHeadTurnAmount { get; set; }
+    public string? IdleFaceExpression { get; set; }
+    public double IdleFaceStrength { get; set; }
+    private MagicArtwork? _hornMagic;
+    private double _hornMagicTime;
+    private float _hornMagicStrength;
+
+    public void SetHornMagic(MagicArtwork? artwork, double time, float strength)
+    {
+        _hornMagic = artwork;
+        _hornMagicTime = time;
+        _hornMagicStrength = strength;
+    }
     public SKRectI VisibleBounds => (_runtime.WalkDirection > 0 ? _rightMask : _leftMask).Bounds;
     public IReadOnlySet<string> ExpressionNames { get; }
     public IReadOnlySet<string> BodyClipNames { get; }
@@ -403,7 +416,21 @@ internal sealed class CharacterScene : IDisposable
                     .Concat(blinkFrames.Select(item => item.BeforeMouth).OfType<string>())
                     .Concat(blinkMouths?.Values.AsEnumerable() ?? []);
             }
-            foreach (var path in layerPaths.Distinct(StringComparer.OrdinalIgnoreCase))
+            string[] ReadHeadTurn(string field) => definition.TryGetProperty(field, out var variants)
+                ? variants.EnumerateArray().Select(item => AssetPath(item.GetString()!)).ToArray()
+                : [];
+            var turnToward = ReadHeadTurn("head_turn_toward");
+            var turnAway = ReadHeadTurn("head_turn_away");
+            var faceFrames = definition.TryGetProperty("expression_frames", out var expressions)
+                ? expressions.EnumerateObject().ToDictionary(item => item.Name,
+                    item => item.Value.ValueKind == JsonValueKind.Array
+                        ? item.Value.EnumerateArray().Select(frame => AssetPath(frame.GetString()!)).ToArray()
+                        : new[] { AssetPath(item.Value.GetString()!) }, StringComparer.Ordinal)
+                : null;
+            var headSway = definition.TryGetProperty("head_sway", out var sway) && sway.GetBoolean();
+            var facePaths = faceFrames is null ? [] : faceFrames.Values.SelectMany(items => items);
+            foreach (var path in layerPaths.Concat(turnToward).Concat(turnAway).Concat(facePaths)
+                .Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (Path.IsPathRooted(path) || path.Contains("..", StringComparison.Ordinal))
                     throw new InvalidDataException($"Invalid Animate walk layer path: {path}");
@@ -419,12 +446,23 @@ internal sealed class CharacterScene : IDisposable
             var layerOffset = definition.TryGetProperty("offset", out var offsetElement) ? Pair(offsetElement) : (0, 0);
             layerList.Add(new AnimateWalkLayer(id, definition.GetProperty("z").GetInt32(),
                 definition.TryGetProperty("motion", out var motion) ? motion.GetString() : null,
-                pivot.Item1, pivot.Item2, layerOffset.Item1, layerOffset.Item2, paths, mouthFrames, speech, blink));
+                pivot.Item1, pivot.Item2, layerOffset.Item1, layerOffset.Item2, paths, mouthFrames, speech, blink,
+                turnToward, turnAway, headSway, faceFrames));
         }
         var mirrorAxisX = root.TryGetProperty("mirror_axis_x", out var mirrorAxis)
             ? mirrorAxis.GetDouble() : 300d;
+        var headTurnLean = root.TryGetProperty("head_turn_lean", out var lean)
+            ? new HeadTurnLean(Pair(lean.GetProperty("pivot")), lean.GetProperty("degrees").GetSingle())
+            : null;
+        (int X, int Y)? swayPivot = root.TryGetProperty("head_sway_pivot", out var pivotJson) ? Pair(pivotJson) : null;
+        HornPlacement? magic = null;
+        if (root.TryGetProperty("horn_magic", out var horn))
+        {
+            var position = horn.GetProperty("position").EnumerateArray().Select(value => value.GetSingle()).ToArray();
+            if (position.Length == 2) magic = new(position[0], position[1], horn.GetProperty("angle").GetSingle());
+        }
         return new AnimateWalk(offset.X, offset.Y, scale, mirrorAxisX, frames.Length,
-            layerList.OrderBy(layer => layer.Z).ToArray());
+            layerList.OrderBy(layer => layer.Z).ToArray(), headTurnLean, swayPivot, magic);
     }
 
     private static SKMatrix ReadSvgMatrix(JsonElement transform)
@@ -569,6 +607,10 @@ internal sealed class CharacterScene : IDisposable
     private void DrawAnimateWalk(SKCanvas canvas, AnimateWalk animation)
     {
         var frame = (_runtime.WalkFrame % animation.FrameCount + animation.FrameCount) % animation.FrameCount;
+        var stride = _runtime.WalkFramePosition * Math.Tau / (2 * animation.FrameCount);
+        var ramp = Math.Clamp(_runtime.WalkFramePosition / 5, 0, 1);
+        var headAngle = IdleHeadSway() * (1 - ramp) + Math.Sin(stride - .45) * 1.05 * ramp;
+        var headBob = Math.Sin(stride - .8) * .55 * ramp;
         foreach (var layer in animation.Layers)
         {
             var pose = layer.Motion is { } motion ? _runtime.Poses.GetValueOrDefault(motion, NodePose.Identity) : NodePose.Identity;
@@ -590,6 +632,11 @@ internal sealed class CharacterScene : IDisposable
             canvas.Save();
             canvas.Translate(animation.OffsetX, animation.OffsetY);
             canvas.Scale((float)animation.Scale);
+            if (layer.HeadSway && animation.SwayPivot is { } pivot)
+            {
+                canvas.Translate(0, (float)headBob);
+                canvas.RotateDegrees((float)headAngle, pivot.X, pivot.Y);
+            }
             canvas.Translate(layer.OffsetX, layer.OffsetY);
             canvas.Translate((float)pose.X, (float)pose.Y);
             if (pose.RotationDegrees != 0 || pose.ScaleX != 1 || pose.ScaleY != 1)
@@ -606,22 +653,59 @@ internal sealed class CharacterScene : IDisposable
 
     private void DrawIdle(SKCanvas canvas, AnimateWalk animation)
     {
+        var turnAmount = Math.Clamp(IdleHeadTurnAmount, -1, 1);
+        var headAngle = (float)IdleHeadSway();
         foreach (var layer in animation.Layers)
         {
+            var turnFrames = turnAmount < 0 ? layer.TurnAway : layer.TurnToward;
+            var frame = (int)Math.Round(Math.Abs(turnAmount) * turnFrames.Length) - 1;
             var pose = layer.Motion is { } motion
                 ? _runtime.Poses.GetValueOrDefault(motion, NodePose.Identity)
                 : NodePose.Identity;
             canvas.Save();
             canvas.Translate(animation.OffsetX, animation.OffsetY);
             canvas.Scale((float)animation.Scale);
+            if (layer.HeadSway && animation.SwayPivot is { } pivot)
+                canvas.RotateDegrees(headAngle, pivot.X, pivot.Y);
+            if (turnFrames.Length > 0 && turnAmount != 0 && animation.Lean is { } lean)
+                canvas.RotateDegrees(lean.Degrees * (float)turnAmount, lean.Pivot.X, lean.Pivot.Y);
             canvas.Translate(layer.OffsetX, layer.OffsetY);
             canvas.Translate(layer.PivotX + (float)pose.X, layer.PivotY + (float)pose.Y);
             canvas.RotateDegrees((float)pose.RotationDegrees);
             canvas.Scale((float)pose.ScaleX, (float)pose.ScaleY);
             canvas.Translate(-layer.PivotX, -layer.PivotY);
-            DrawFaceLayer(canvas, layer, 0);
+            if (frame >= 0 && _pictures[turnFrames[frame]].Picture is { } turn)
+                canvas.DrawPicture(turn);
+            else if (FindIdleExpression(layer) is { } face)
+                canvas.DrawPicture(face);
+            else
+                DrawFaceLayer(canvas, layer, 0);
+            if (layer.Id == "head" && _hornMagic is { } spell && animation.Horn is { } horn)
+            {
+                canvas.Save();
+                canvas.Translate(horn.X, horn.Y);
+                canvas.RotateDegrees(horn.Angle);
+                spell.DrawHorn(canvas, _hornMagicTime, _hornMagicStrength);
+                canvas.Restore();
+            }
             canvas.Restore();
         }
+    }
+
+    private double IdleHeadSway()
+    {
+        var time = _runtime.AnimationTime;
+        return .23 * Math.Sin(time * Math.Tau / 19.5) + .06 * Math.Sin(time * Math.Tau / 27.3);
+    }
+
+    private SKPicture? FindIdleExpression(AnimateWalkLayer layer)
+    {
+        if (SpeechMouthPose is not null || _runtime.BlinkProgress.HasValue ||
+            IdleFaceExpression is not { } expression || layer.FaceFrames is not { } poses ||
+            !poses.TryGetValue(expression, out var frames))
+            return null;
+        var frame = (int)Math.Round(Math.Clamp(IdleFaceStrength, 0, 1) * frames.Length) - 1;
+        return frame >= 0 ? _pictures[frames[frame]].Picture : null;
     }
 
     private void DrawFaceLayer(SKCanvas canvas, AnimateWalkLayer layer, int frame)
@@ -774,9 +858,13 @@ internal sealed class CharacterScene : IDisposable
     }
 
     private sealed record AnimateWalk(int OffsetX, int OffsetY, double Scale, double MirrorAxisX,
-        int FrameCount, AnimateWalkLayer[] Layers);
+        int FrameCount, AnimateWalkLayer[] Layers, HeadTurnLean? Lean, (int X, int Y)? SwayPivot, HornPlacement? Horn);
+    private sealed record HornPlacement(float X, float Y, float Angle);
+    private sealed record HeadTurnLean((int X, int Y) Pivot, float Degrees);
     private sealed record AnimateWalkLayer(string Id, int Z, string? Motion, int PivotX, int PivotY,
-        int OffsetX, int OffsetY, string[] Paths, IReadOnlyDictionary<string, string>? MouthFrames, WalkSpeechOverlay? Speech, BlinkOverlay? Blink);
+        int OffsetX, int OffsetY, string[] Paths, IReadOnlyDictionary<string, string>? MouthFrames, WalkSpeechOverlay? Speech,
+        BlinkOverlay? Blink, string[] TurnToward, string[] TurnAway, bool HeadSway,
+        IReadOnlyDictionary<string, string[]>? FaceFrames);
     private sealed record WalkSpeechOverlay(IReadOnlyDictionary<string, string> Poses, WalkSpeechFrame[] Frames);
     private sealed record WalkSpeechFrame(string Before, string After, SKMatrix Matrix);
     private sealed record BlinkOverlay(string[] Small, string[] Large, BlinkFrame[] Frames, IReadOnlyDictionary<string, string>? Mouths);

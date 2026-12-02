@@ -41,6 +41,27 @@ public partial class CharacterWindow : Window
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private TimeSpan? _lastRenderTime;
     private TimeSpan _previousFrame;
+    private TimeSpan _nextIdleHeadTurn;
+    private TimeSpan _nextIdleFace;
+    private TimeSpan _idleFaceStarted;
+    private TimeSpan _idleFaceUntil;
+    private string? _idleFace;
+    private int _idleFaceIndex;
+    private static readonly string[] IdleFaces = ["curious", "gaze-left", "happy", "gaze-right"];
+    private TimeSpan? _idleHeadTurnStarted;
+    private HeadTurnKey[]? _idleHeadTurn;
+    private double _idleHeadTurnSpeed;
+    private int _idleHeadTurnDirection;
+    private readonly int[] _headTurnOrder = [1, 2, 3, 0];
+    private int _nextHeadTurnPattern;
+    private readonly record struct HeadTurnKey(double Time, double Amount);
+    private static readonly HeadTurnKey[][] IdleHeadTurns =
+    [
+        [new(0, 0), new(.38, .38), new(.53, .38), new(1.02, 0)],
+        [new(0, 0), new(.48, .72), new(.76, .72), new(1.36, 0)],
+        [new(0, 0), new(.58, 1), new(.96, 1), new(1.64, 0)],
+        [new(0, 0), new(.58, .91), new(1.17, .91), new(2.16, -1), new(2.87, -1), new(3.57, 0)]
+    ];
     private bool _userDragging;
     private bool _moveLoopActive;
     private bool _gestureWasDragged;
@@ -117,7 +138,7 @@ public partial class CharacterWindow : Window
         if (!_keyboardControlEnabled || _scene is null ||
             args.Key is not (Key.Left or Key.Right or Key.Up or Key.Down)) return;
         args.Handled = true;
-        if (args.IsRepeat || _ttsService.IsSpeaking) return;
+        if (args.IsRepeat || IsQuickPromptOpen || _ttsService.IsSpeaking || IsCastingCursorSpell) return;
         _scheduledEnd=null;
         _chosenAction = null;
         var x = (Keyboard.IsKeyDown(Key.Right) ? 1 : 0) - (Keyboard.IsKeyDown(Key.Left) ? 1 : 0);
@@ -168,6 +189,8 @@ public partial class CharacterWindow : Window
             _behavior.SetWindowFocused(IsActive, _clock.Elapsed);
             RestoreWindowPosition();
             _previousFrame = _clock.Elapsed;
+            ScheduleIdleHeadTurn(_previousFrame);
+            _nextIdleFace = _previousFrame + NextDelay(14, 21);
             System.Windows.Media.CompositionTarget.Rendering += OnRendering;
             DispatchNextProposal();
             Stage.InvalidateVisual();
@@ -210,6 +233,7 @@ public partial class CharacterWindow : Window
 
     private DialogueWindow? _dialogue;
     private QuickPromptWindow? _quickPrompt;
+    private bool IsQuickPromptOpen => _quickPrompt is { IsVisible: true };
     private ResponseBubbleWindow? _responseBubble;
     private DialoguePhase _dialoguePhase;
 
@@ -265,6 +289,8 @@ public partial class CharacterWindow : Window
         _scheduledEnd = null;
         _velocity = _walkRemainder = default;
         _pendingReaction = null;
+        _walkHeading = default;
+        _activeBodyPriority = null;
         _quickPrompt = new QuickPromptWindow(this, SendQuickPromptAsync, () => _dialogue?.IsBusy != true);
         _quickPrompt.Closed += (_, _) => _quickPrompt = null;
         _quickPrompt.Show();
@@ -342,7 +368,7 @@ public partial class CharacterWindow : Window
                 return await Task.Run(() => ScreenTools.Capture(cancellation), cancellation);
             case "move_cursor":
                 cancellation.ThrowIfCancellationRequested();
-                return ScreenTools.Move(call.ArgumentsJson);
+                return await MoveCursorWithMagicAsync(call.ArgumentsJson, cancellation);
             case "get_time": return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss zzz");
             case "get_character_state": return BuildAiContext();
             case "open_chat": OpenDialogue(); return "Dialogue window opened.";
@@ -351,6 +377,7 @@ public partial class CharacterWindow : Window
                     return "Denied: expression is invalid or unavailable.";
                 _scene.SetExpression(expression); Stage.InvalidateVisual(); return "Expression changed.";
             case "play_animation":
+                if (IsQuickPromptOpen) return "Denied: the quick prompt is open.";
                 if (!AiToolRegistry.TryReadName(call.ArgumentsJson, out var animation) || _scene is null || !_scene.BodyClipNames.Contains(animation) || animation.Equals("walk", StringComparison.OrdinalIgnoreCase))
                     return "Denied: animation is invalid or unavailable.";
                 if (_userDragging || _manualWalkActive || (_activeBodyPriority is { Authority: > 2 } && !_activeBodyInterruptible))
@@ -358,7 +385,9 @@ public partial class CharacterWindow : Window
                 StartBody(animation); _activeBodyPriority = BehaviorPriority.UserRequested; _activeBodyInterruptible = true;
                 return "Animation started.";
             case "walk":
+                if (IsQuickPromptOpen) return "Denied: the quick prompt is open.";
                 if (_ttsService.IsSpeaking) return "Denied: Rarity is speaking and stays in place during audio playback.";
+                if (IsCastingCursorSpell) return "Denied: Rarity is casting a spell.";
                 if (_scene is null || _userDragging || _manualWalkActive || _moveLoopActive) return "Denied: movement is currently blocked.";
                 _scene.StartManualWalk(_scene.WalkDirection); _manualWalkActive = _aiWalkActive = true;
                 _walkHeading = new Vector(_scene.WalkDirection, 0); _walkRemainder = default;
@@ -378,7 +407,7 @@ public partial class CharacterWindow : Window
 
     private void DispatchNextProposal()
     {
-        if (_behavior is null || _scene is null || _userDragging || _moveLoopActive || _ttsService.IsSpeaking) return;
+        if (_behavior is null || _scene is null || _userDragging || _moveLoopActive || IsQuickPromptOpen || _ttsService.IsSpeaking || IsCastingCursorSpell) return;
         if (!_scene.IsBodyActionActive) _activeBodyPriority = null;
         var selection = _behavior.SelectNext(_clock.Elapsed, bodyChannelAvailable: !_scene.IsBodyActionActive,
             activeBodyPriority: _activeBodyPriority, activeBodyInterruptible: _activeBodyInterruptible);
@@ -449,8 +478,9 @@ public partial class CharacterWindow : Window
         if (_scene is null || _behavior is null) return;
         var now = _clock.Elapsed;
         var speaking = _ttsService.IsSpeaking;
-        var stopForSpeech = speaking && (_scene.CurrentAction == "walk" || _manualWalkActive || _aiWalkActive);
-        if (stopForSpeech || (_aiWalkUntil is { } stopAt && now >= stopAt))
+        var casting = IsCastingCursorSpell;
+        var stopWalking = (speaking || casting) && (_scene.CurrentAction == "walk" || _manualWalkActive || _aiWalkActive);
+        if (stopWalking || (_aiWalkUntil is { } stopAt && now >= stopAt))
         {
             _scene.StopManualAction();
             _manualWalkActive = _aiWalkActive = false;
@@ -479,16 +509,20 @@ public partial class CharacterWindow : Window
             lookX = Math.Clamp((target.X - ActualWidth / 2) / 170, -1, 1);
             lookY = Math.Clamp((target.Y - ActualHeight / 2) / 170, -1, 1);
         }
-        var promptOpen = _quickPrompt is { IsVisible: true };
-        if (!promptOpen && !speaking) RunScheduledAction(now);
+        var promptOpen = IsQuickPromptOpen;
+        if (!promptOpen && !speaking && !casting) RunScheduledAction(now);
         _scene.Update(dt, lookX, lookY);
         _scene.SpeechMouthPose = _ttsService.CurrentMouthPose;
-        if (!speaking) AdvanceWalk(dt, _scene);
+        if (!promptOpen && !speaking && !casting) AdvanceWalk(dt, _scene);
+        var canGesture = !promptOpen && !speaking && !casting && !_userDragging && !_moveLoopActive &&
+            !_scene.IsWalking && !_scene.IsBodyActionActive && _chosenAction is null && _dialoguePhase == DialoguePhase.Idle;
+        UpdateIdleHeadTurn(now, _scene, canGesture);
+        UpdateIdleFace(now, _scene, canGesture && _idleHeadTurnStarted is null);
         var talk = _dialoguePhase == DialoguePhase.Speaking && !speaking &&
             !_scene.IsBodyActionActive && !_scene.IsWalking && !_userDragging && _studio.Has("Talk");
-        _studio.Update(promptOpen || speaking ? "Idle" : _chosenAction ?? (talk ? "Talk" : _scene.CurrentAction), dt);
+        _studio.Update(promptOpen || speaking || casting ? "Idle" : _chosenAction ?? (talk ? "Talk" : _scene.CurrentAction), dt);
         var ambientAction = _scene.TakeAmbientAction();
-        if (!speaking && !_userDragging && ambientAction is { } name && !_schedules.ContainsKey(name))
+        if (!promptOpen && !speaking && !casting && !_userDragging && ambientAction is { } name && !_schedules.ContainsKey(name))
         {
             var channel = _scene.BodyClipNames.Contains(name) ? BehaviorChannel.Body : BehaviorChannel.Expression;
             var proposal = new BehaviorProposal(Guid.NewGuid(), Guid.NewGuid(), [new(channel, name)],
@@ -555,6 +589,70 @@ public partial class CharacterWindow : Window
             scene.StopManualAction();
             _manualWalkActive = false;
             _velocity = _walkRemainder = default;
+        }
+    }
+
+    private void ScheduleIdleHeadTurn(TimeSpan now) =>
+        _nextIdleHeadTurn = now + TimeSpan.FromSeconds(30);
+
+    private void UpdateIdleFace(TimeSpan now, CharacterScene scene, bool canExpress)
+    {
+        if (!canExpress || now >= _idleFaceUntil) _idleFace = null;
+        if (canExpress && _idleFace is null && now >= _nextIdleFace)
+        {
+            _idleFace = IdleFaces[_idleFaceIndex];
+            _idleFaceIndex = (_idleFaceIndex + 1) % IdleFaces.Length;
+            _idleFaceStarted = now;
+            _idleFaceUntil = now + TimeSpan.FromSeconds(1.05 + _reactionRandom.NextDouble() * .55);
+            _nextIdleFace = now + NextDelay(18, 30);
+        }
+        scene.IdleFaceExpression = _idleFace;
+        var fade = _idleFace is null ? 0 : Math.Clamp(
+            Math.Min((now - _idleFaceStarted).TotalSeconds / .31, (_idleFaceUntil - now).TotalSeconds / .38), 0, 1);
+        scene.IdleFaceStrength = fade * fade * (3 - 2 * fade);
+    }
+
+    private void UpdateIdleHeadTurn(TimeSpan now, CharacterScene scene, bool canTurn)
+    {
+        scene.IdleHeadTurnAmount = 0;
+        if (!canTurn)
+        {
+            _idleHeadTurnStarted = null;
+            _idleHeadTurn = null;
+            return;
+        }
+
+        if (_idleHeadTurnStarted is null && now >= _nextIdleHeadTurn)
+        {
+            _idleHeadTurnStarted = now;
+            if (_nextHeadTurnPattern == _headTurnOrder.Length)
+            {
+                _reactionRandom.Shuffle(_headTurnOrder.AsSpan());
+                _nextHeadTurnPattern = 0;
+            }
+            _idleHeadTurn = IdleHeadTurns[_headTurnOrder[_nextHeadTurnPattern++]];
+            _idleHeadTurnSpeed = .92 + _reactionRandom.NextDouble() * .16;
+            _idleHeadTurnDirection = _reactionRandom.Next(2) == 0 ? -1 : 1;
+            ScheduleIdleHeadTurn(now);
+        }
+        if (_idleHeadTurnStarted is not { } start || _idleHeadTurn is not { } turn) return;
+        var elapsed = (now - start).TotalSeconds * _idleHeadTurnSpeed;
+        if (elapsed >= turn[^1].Time)
+        {
+            _idleHeadTurnStarted = null;
+            _idleHeadTurn = null;
+            return;
+        }
+
+        for (var i = 1; i < turn.Length; i++)
+        {
+            var to = turn[i];
+            if (elapsed >= to.Time) continue;
+            var from = turn[i - 1];
+            var progress = Math.Clamp((elapsed - from.Time) / (to.Time - from.Time), 0, 1);
+            var eased = progress * progress * progress * (10 + progress * (-15 + progress * 6));
+            scene.IdleHeadTurnAmount = _idleHeadTurnDirection * (from.Amount + (to.Amount - from.Amount) * eased);
+            return;
         }
     }
 
@@ -859,6 +957,7 @@ public partial class CharacterWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        CloseCursorMagic();
         StopVoice();
         var chat = _dialogue;
         _dialogue = null;

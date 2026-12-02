@@ -27,7 +27,11 @@
     },
     {
       "id": "body",
-      "z": 3,
+      "z": 3
+    },
+    {
+      "id": "head",
+      "head_sway": true,
       "blink_overlay": {
         "eyes": {
           "small": [
@@ -553,19 +557,20 @@
             ]
           }
         ]
-      }
-    },
-    {
-      "id": "hind_near",
+      },
       "z": 4
     },
     {
-      "id": "front_near",
+      "id": "hind_near",
       "z": 5
     },
     {
-      "id": "mane",
+      "id": "front_near",
       "z": 6
+    },
+    {
+      "id": "mane",
+      "z": 7
     }
   ],
   "frames": [
@@ -576,7 +581,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-01.svg",
       "front_near": "front_near-01.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -585,7 +591,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-02.svg",
       "front_near": "front_near-02.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -594,7 +601,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-03.svg",
       "front_near": "front_near-03.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -603,7 +611,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-04.svg",
       "front_near": "front_near-04.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -612,7 +621,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-05.svg",
       "front_near": "front_near-05.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -621,7 +631,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-06.svg",
       "front_near": "front_near-06.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -630,7 +641,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-07.svg",
       "front_near": "front_near-07.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -639,7 +651,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-08.svg",
       "front_near": "front_near-08.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -648,7 +661,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-09.svg",
       "front_near": "front_near-09.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -657,7 +671,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-10.svg",
       "front_near": "front_near-10.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -666,7 +681,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-11.svg",
       "front_near": "front_near-11.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -675,7 +691,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-12.svg",
       "front_near": "front_near-12.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -684,7 +701,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-13.svg",
       "front_near": "front_near-13.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -693,7 +711,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-14.svg",
       "front_near": "front_near-14.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -702,7 +721,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-15.svg",
       "front_near": "front_near-15.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -711,7 +731,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-16.svg",
       "front_near": "front_near-16.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -720,7 +741,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-17.svg",
       "front_near": "front_near-17.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -729,7 +751,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-18.svg",
       "front_near": "front_near-18.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -738,7 +761,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-19.svg",
       "front_near": "front_near-19.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -747,7 +771,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-20.svg",
       "front_near": "front_near-20.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -756,7 +781,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-21.svg",
       "front_near": "front_near-21.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -765,7 +791,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-22.svg",
       "front_near": "front_near-22.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -774,7 +801,8 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-23.svg",
       "front_near": "front_near-23.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     },
     {
       "shadow": "shadow-01.svg",
@@ -783,7 +811,12 @@
       "body": "body-01.svg",
       "hind_near": "hind_near-24.svg",
       "front_near": "front_near-24.svg",
-      "mane": "mane-01.svg"
+      "mane": "mane-01.svg",
+      "head": "head-01.svg"
     }
+  ],
+  "head_sway_pivot": [
+    400,
+    292
   ]
 }

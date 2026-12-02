@@ -206,6 +206,101 @@
           "lip": "blink/head-mouth-lip.svg",
           "closed": "blink/head-mouth-closed.svg"
         }
+      },
+      "head_turn_toward": [
+        "head-turn/head-toward-01.svg",
+        "head-turn/head-toward-02.svg",
+        "head-turn/head-toward-03.svg",
+        "head-turn/head-toward-04.svg",
+        "head-turn/head-toward-05.svg",
+        "head-turn/head-toward-06.svg",
+        "head-turn/head-toward-07.svg",
+        "head-turn/head-toward-08.svg",
+        "head-turn/head-toward-09.svg",
+        "head-turn/head-toward-10.svg",
+        "head-turn/head-toward-11.svg",
+        "head-turn/head-toward-12.svg",
+        "head-turn/head-toward-13.svg",
+        "head-turn/head-toward-14.svg",
+        "head-turn/head-toward-15.svg",
+        "head-turn/head-toward-16.svg",
+        "head-turn/head-toward-17.svg",
+        "head-turn/head-toward-18.svg",
+        "head-turn/head-toward-19.svg",
+        "head-turn/head-toward-20.svg",
+        "head-turn/head-toward-21.svg",
+        "head-turn/head-toward-22.svg",
+        "head-turn/head-toward-23.svg",
+        "head-turn/head-toward-24.svg"
+      ],
+      "head_turn_away": [
+        "head-turn/head-away-01.svg",
+        "head-turn/head-away-02.svg",
+        "head-turn/head-away-03.svg",
+        "head-turn/head-away-04.svg",
+        "head-turn/head-away-05.svg",
+        "head-turn/head-away-06.svg",
+        "head-turn/head-away-07.svg",
+        "head-turn/head-away-08.svg",
+        "head-turn/head-away-09.svg",
+        "head-turn/head-away-10.svg",
+        "head-turn/head-away-11.svg",
+        "head-turn/head-away-12.svg",
+        "head-turn/head-away-13.svg",
+        "head-turn/head-away-14.svg",
+        "head-turn/head-away-15.svg",
+        "head-turn/head-away-16.svg",
+        "head-turn/head-away-17.svg",
+        "head-turn/head-away-18.svg",
+        "head-turn/head-away-19.svg",
+        "head-turn/head-away-20.svg",
+        "head-turn/head-away-21.svg",
+        "head-turn/head-away-22.svg",
+        "head-turn/head-away-23.svg",
+        "head-turn/head-away-24.svg"
+      ],
+      "head_sway": true,
+      "expression_frames": {
+        "happy": [
+          "expression/happy-01.svg",
+          "expression/happy-02.svg",
+          "expression/happy-03.svg",
+          "expression/happy-04.svg",
+          "expression/happy-05.svg",
+          "expression/happy-06.svg",
+          "expression/happy-07.svg",
+          "expression/happy-08.svg"
+        ],
+        "curious": [
+          "expression/curious-01.svg",
+          "expression/curious-02.svg",
+          "expression/curious-03.svg",
+          "expression/curious-04.svg",
+          "expression/curious-05.svg",
+          "expression/curious-06.svg",
+          "expression/curious-07.svg",
+          "expression/curious-08.svg"
+        ],
+        "gaze-left": [
+          "expression/gaze-left-01.svg",
+          "expression/gaze-left-02.svg",
+          "expression/gaze-left-03.svg",
+          "expression/gaze-left-04.svg",
+          "expression/gaze-left-05.svg",
+          "expression/gaze-left-06.svg",
+          "expression/gaze-left-07.svg",
+          "expression/gaze-left-08.svg"
+        ],
+        "gaze-right": [
+          "expression/gaze-right-01.svg",
+          "expression/gaze-right-02.svg",
+          "expression/gaze-right-03.svg",
+          "expression/gaze-right-04.svg",
+          "expression/gaze-right-05.svg",
+          "expression/gaze-right-06.svg",
+          "expression/gaze-right-07.svg",
+          "expression/gaze-right-08.svg"
+        ]
       }
     },
     {
@@ -237,5 +332,23 @@
       "head": "head.svg",
       "mane_front": "mane_front.svg"
     }
-  ]
+  ],
+  "head_turn_lean": {
+    "pivot": [
+      394,
+      232
+    ],
+    "degrees": 9
+  },
+  "head_sway_pivot": [
+    394,
+    232
+  ],
+  "horn_magic": {
+    "position": [
+      356.6,
+      155.05
+    ],
+    "angle": -41.8
+  }
 }

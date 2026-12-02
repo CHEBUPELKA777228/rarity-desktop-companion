@@ -13,6 +13,7 @@ internal static class ScreenTools
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
     [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
@@ -23,16 +24,23 @@ internal static class ScreenTools
     [DllImport("gdi32.dll")] private static extern int SetStretchBltMode(IntPtr dc, int mode);
     [DllImport("gdi32.dll", SetLastError = true)] private static extern bool StretchBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int sw, int sh, uint op);
 
-    internal static string Move(string arguments)
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativePoint { public int X, Y; }
+
+    internal static bool TryMoveTarget(string arguments, out NativePoint target)
     {
+        target = default;
         if (!AiToolRegistry.TryReadArgs(arguments, out var args) || !Coordinate(args, "x", out var x) || !Coordinate(args, "y", out var y))
-            return "Denied: x and y must be integers between 0 and 1000.";
-        if (new[] { 1, 2, 4, 5, 6 }.Any(key => GetAsyncKeyState(key) < 0))
-            return "Denied: user is holding a mouse button.";
-        var px = (int)Math.Round((GetSystemMetrics(0) - 1) * x / 1000d);
-        var py = (int)Math.Round((GetSystemMetrics(1) - 1) * y / 1000d);
-        return SetCursorPos(px, py) ? $"Курсор перемещён в ({px}, {py})." : "Denied: Windows could not move the cursor.";
+            return false;
+        target.X = (int)Math.Round((GetSystemMetrics(0) - 1) * x / 1000d);
+        target.Y = (int)Math.Round((GetSystemMetrics(1) - 1) * y / 1000d);
+        return true;
     }
+
+    internal static bool TryGetPosition(out NativePoint point) => GetCursorPos(out point);
+    internal static bool SetPosition(NativePoint point) => SetCursorPos(point.X, point.Y);
+    internal static bool MouseButtonHeld => GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0 ||
+        GetAsyncKeyState(4) < 0 || GetAsyncKeyState(5) < 0 || GetAsyncKeyState(6) < 0;
 
     private static bool Coordinate(JsonElement args, string name, out int value)
     {

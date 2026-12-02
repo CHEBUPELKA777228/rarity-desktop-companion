@@ -47,7 +47,8 @@
       "pivot": [
         503,
         191
-      ]
+      ],
+      "head_sway": true
     },
     {
       "id": "head5",
@@ -902,7 +903,8 @@
             "before_mouth": "blink/head-24-before-mouth.svg"
           }
         ]
-      }
+      },
+      "head_sway": true
     },
     {
       "id": "mane6",
@@ -911,7 +913,8 @@
       "pivot": [
         503,
         191
-      ]
+      ],
+      "head_sway": true
     },
     {
       "id": "still7",
@@ -1159,5 +1162,9 @@
       "mane6": "breathing/frame-0024-mane6.svg",
       "still7": "breathing/frame-0024-still7.svg"
     }
+  ],
+  "head_sway_pivot": [
+    500,
+    238
   ]
 }
