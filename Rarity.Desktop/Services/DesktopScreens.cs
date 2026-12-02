@@ -46,6 +46,19 @@ internal static class DesktopScreens
         return displays;
     }
 
+    public static IReadOnlyList<DisplayWorkArea> GetMonitorAreas()
+    {
+        var displays = new List<DisplayWorkArea>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (monitor, _, _, _) =>
+        {
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>(), Device = string.Empty };
+            if (GetMonitorInfo(monitor, ref info))
+                displays.Add(new(info.Device, (info.Flags & 1) != 0, ToScreenRect(info.Monitor)));
+            return true;
+        }, IntPtr.Zero);
+        return displays;
+    }
+
     public static ScreenRect GetWindowBounds(IntPtr hwnd)
     {
         if (!GetWindowRect(hwnd, out var rect)) throw new InvalidOperationException("Unable to read the character window bounds.");
@@ -73,6 +86,15 @@ internal static class DesktopScreens
         if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
             throw new InvalidOperationException("Unable to find the display containing the character.");
         return ToScreenRect(info.Work);
+    }
+
+    public static ScreenRect GetCurrentMonitorBounds(IntPtr hwnd)
+    {
+        var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>(), Device = string.Empty };
+        if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
+            throw new InvalidOperationException("Unable to find the display containing the character.");
+        return ToScreenRect(info.Monitor);
     }
 
     public static double GetDpiScale(IntPtr hwnd) => Math.Max(96, GetDpiForWindow(hwnd)) / 96d;

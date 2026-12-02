@@ -248,7 +248,7 @@ public partial class AnimationStudioWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
-            MessageBox.Show(this, ex.Message, "Не удалось импортировать кадры", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Rarity.Desktop.Services.ThemedDialog.Show(this, ex.Message, "Не удалось импортировать кадры", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -275,7 +275,7 @@ public partial class AnimationStudioWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Xml.XmlException)
         {
-            MessageBox.Show(this, ex.Message, "Не удалось заменить Walk", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Rarity.Desktop.Services.ThemedDialog.Show(this, ex.Message, "Не удалось заменить Walk", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -306,7 +306,7 @@ public partial class AnimationStudioWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Xml.XmlException or InvalidOperationException)
         {
-            MessageBox.Show(this, ex.Message, "Не удалось импортировать FLA", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Rarity.Desktop.Services.ThemedDialog.Show(this, ex.Message, "Не удалось импортировать FLA", MessageBoxButton.OK, MessageBoxImage.Warning);
             FooterStatus.Text = "Импорт FLA не завершён.";
         }
     }
@@ -546,7 +546,7 @@ public partial class AnimationStudioWindow : Window
         if (!double.TryParse(FpsBox.Text, System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var fps) || fps <= 0 || fps > 120)
         {
-            MessageBox.Show(this, "FPS должен быть числом от 0 до 120.", "Проверь параметры", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Rarity.Desktop.Services.ThemedDialog.Show(this, "FPS должен быть числом от 0 до 120.", "Проверь параметры", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (_builtInWalkSelected)
@@ -692,7 +692,7 @@ public partial class AnimationStudioWindow : Window
             {
                 if (!int.TryParse(LayerXBox.Text, out var layerX) || !int.TryParse(LayerYBox.Text, out var layerY))
                 {
-                    MessageBox.Show(this, "Смещение слоя должно быть целым числом.", "Проверь координаты", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    Rarity.Desktop.Services.ThemedDialog.Show(this, "Смещение слоя должно быть целым числом.", "Проверь координаты", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 _baseScene.SetWalkLayerOffset(_walkLayerSelection, layerX, layerY);
@@ -733,7 +733,7 @@ public partial class AnimationStudioWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
-            MessageBox.Show(this, ex.Message, "Не удалось сохранить Walk", MessageBoxButton.OK, MessageBoxImage.Error);
+            Rarity.Desktop.Services.ThemedDialog.Show(this, ex.Message, "Не удалось сохранить Walk", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -865,8 +865,8 @@ public partial class AnimationStudioWindow : Window
             var index = i;
             var button = new Button
             {
-                Content = (i + 1).ToString("00"), Width = 36, Height = 26, Padding = new Thickness(2),
-                Margin = new Thickness(0, 0, 3, 0), Tag = index, ToolTip = $"Кадр {i + 1}"
+                Content = (i + 1).ToString("00"), Width = 36, Height = 26, Padding = new Thickness(2), FontSize = 11,
+                Margin = new Thickness(0, 0, 3, 3), Tag = index, ToolTip = $"Кадр {i + 1}"
             };
             button.Click += (_, _) => SetPlayhead(index);
             FrameTrack.Children.Add(button);
@@ -878,10 +878,9 @@ public partial class AnimationStudioWindow : Window
     {
         for (var i = 0; i < FrameTrack.Children.Count; i++)
             if (FrameTrack.Children[i] is Button button)
-                button.Background = i == (_builtInWalkSelected && _baseScene is not null
+                button.Style = (Style)FindResource(i == (_builtInWalkSelected && _baseScene is not null
                     ? _baseScene.WalkFrame % Math.Max(1, _baseScene.WalkFrameCount) : _player.FrameIndex)
-                    ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(124, 92, 222))
-                    : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(48, 56, 68));
+                    ? "PrimaryButton" : "RarityDarkButton");
     }
 
     private void OnOpenTestWindow(object sender, RoutedEventArgs e)
@@ -910,9 +909,9 @@ public partial class AnimationStudioWindow : Window
     private void OnPaintSurface(object? sender, SkiaSharp.Views.Desktop.SKPaintSurfaceEventArgs e)
     {
         var canvas = e.Surface.Canvas;
-        canvas.Clear(new SKColor(0x30, 0x37, 0x41));
+        canvas.Clear(new SKColor(0x15, 0x15, 0x1A));
         const int tile = 20;
-        using var checkerPaint = new SKPaint { Color = new SKColor(0x38, 0x40, 0x4B) };
+        using var checkerPaint = new SKPaint { Color = new SKColor(0x1B, 0x1B, 0x22) };
         for (var y = 0; y < e.Info.Height; y += tile)
         for (var x = 0; x < e.Info.Width; x += tile)
             if (((x / tile) + (y / tile)) % 2 == 0)

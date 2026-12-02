@@ -87,9 +87,8 @@ public partial class TestPreviewWindow : Window
                             _studio.Has(state) || _sequences.ContainsKey(state) || ResolveBodyClip(state) is not null;
             var button = new Button
             {
-                Content = state, IsEnabled = supported, Padding = new Thickness(10, 6, 10, 6),
-                Margin = new Thickness(3), Background = new SolidColorBrush(Color.FromRgb(48, 57, 71)),
-                Foreground = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(69, 81, 100)),
+                Content = state, IsEnabled = supported, Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(3),
                 ToolTip = supported ? $"Запустить состояние {state}" : "Для этого состояния пока нет анимации"
             };
             button.Click += (_, _) => SetState(state);
@@ -126,8 +125,10 @@ public partial class TestPreviewWindow : Window
         _direction = 1;
         if (state.Equals("Walk", StringComparison.OrdinalIgnoreCase) && _activeSequence is null && _scene.WalkDirection < 0)
             _scene.ReverseWalk();
-        Status.Text = _studio.Has(state) ? $"{state} � сохранено в студии" : _activeSequence is not null ? $"{state} · импортированный клип" :
+        Status.Text = _studio.Has(state) ? $"{state} · сохранено в студии" : _activeSequence is not null ? $"{state} · импортированный клип" :
             bodyClip is not null ? $"{state} · анимация проекта" : "Idle · базовая поза";
+        foreach (var chip in Actions.Children.OfType<Button>())
+            chip.Style = (Style)FindResource(string.Equals(chip.Content as string, state, StringComparison.OrdinalIgnoreCase) ? "PrimaryButton" : "RarityDarkButton");
         Stage.InvalidateVisual();
     }
 
@@ -172,11 +173,11 @@ public partial class TestPreviewWindow : Window
     private void OnPaintSurface(object? sender, SkiaSharp.Views.Desktop.SKPaintSurfaceEventArgs e)
     {
         var canvas = e.Surface.Canvas;
-        canvas.Clear(new SKColor(0x20, 0x28, 0x32));
+        canvas.Clear(new SKColor(0x0F, 0x0F, 0x13));
         var width = e.Info.Width; var height = e.Info.Height;
-        using var floor = new SKPaint { Color = new SKColor(0x66, 0x72, 0x84), StrokeWidth = 2, IsAntialias = true };
+        using var floor = new SKPaint { Color = new SKColor(0x4A, 0x4A, 0x5C), StrokeWidth = 2, IsAntialias = true };
         canvas.DrawLine(24, height * .82f, width - 24, height * .82f, floor);
-        using var guide = new SKPaint { Color = new SKColor(0x31, 0x3C, 0x4A), StrokeWidth = 1, PathEffect = SKPathEffect.CreateDash([5, 8], 0) };
+        using var guide = new SKPaint { Color = new SKColor(0x26, 0x26, 0x31), StrokeWidth = 1, PathEffect = SKPathEffect.CreateDash([5, 8], 0) };
         canvas.DrawLine(24, height * .82f + 8, width - 24, height * .82f + 8, guide);
         var scale = Math.Min(width / (float)_scene.Width * .34f, height / (float)_scene.Height * .78f);
         var x = (float)(_x * (width / Math.Max(1, Stage.ActualWidth)));

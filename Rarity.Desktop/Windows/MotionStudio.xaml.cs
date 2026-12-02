@@ -16,7 +16,8 @@ public partial class MotionStudio : Window
 {
     internal static readonly string[] States = ["Idle","Walk","Sleep","Sit","Lie Down","Interact","Dance","Talk"];
     private static MotionStudio? _window;
-    private readonly Dictionary<string,string> _roots = new();
+    private const string AddEntry = "＋ Добавить персонажа…";
+    private readonly Dictionary<string,string> _roots = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private CharacterScene? _scene;
@@ -57,7 +58,7 @@ public partial class MotionStudio : Window
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Rarity","Characters")})
             if (Directory.Exists(root)) foreach (var dir in Directory.GetDirectories(root))
                 if (Path.GetFileName(dir)!="placeholder" && File.Exists(Path.Combine(dir,"character.json"))) _roots[Path.GetFileName(dir)] = dir;
-        Characters.ItemsSource = _roots.Keys;
+        Characters.ItemsSource = _roots.Keys.Append(AddEntry).ToArray();
         Characters.SelectedIndex = 0;
         _timer.Tick += (_,_) => {
             var now = _clock.Elapsed.TotalSeconds;
@@ -74,10 +75,51 @@ public partial class MotionStudio : Window
         Closing += (_,e) => e.Cancel = !CanDiscard();
         Closed += (_,_) => { _timer.Stop(); _scene?.Dispose(); _preview?.Dispose(); _window=null; };
     }
-    private bool CanDiscard() => !_dirty || MessageBox.Show(this,"Отменить несохранённые изменения?","Студия",MessageBoxButton.YesNo)==MessageBoxResult.Yes;
+    private bool CanDiscard() => !_dirty || Rarity.Desktop.Services.ThemedDialog.Show(this,"Отменить несохранённые изменения?","Студия",MessageBoxButton.YesNo)==MessageBoxResult.Yes;
+    private void AddCharacter()
+    {
+        _sync=true;
+        Characters.SelectedItem=_selectedCharacter;
+        _sync=false;
+        var name=Microsoft.VisualBasic.Interaction.InputBox("Имя нового персонажа","Добавить персонажа").Trim();
+        if(name.Length==0)return;
+        if(name.Length>64 || name.Any(c=>!char.IsLetterOrDigit(c) && c!=' ' && c!='-' && c!='_') ||
+            _roots.ContainsKey(name) || name.Equals("placeholder",StringComparison.OrdinalIgnoreCase))
+        { Status.Text="Введите уникальное имя из букв, цифр, пробелов, дефисов или подчёркиваний."; return; }
+        if(!CanDiscard())return;
+        var library=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Rarity","Characters");
+        var temp=Path.Combine(library,"."+Guid.NewGuid().ToString("N"));
+        try {
+            var template=Path.Combine(AppContext.BaseDirectory,"assets","characters","placeholder");
+            var dest=Path.Combine(library,name);
+            foreach(var file in Directory.EnumerateFiles(template,"*",SearchOption.AllDirectories))
+            {
+                var copy=Path.Combine(temp,Path.GetRelativePath(template,file));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                File.Copy(file,copy);
+            }
+            var manifest=Path.Combine(temp,"character.json");
+            var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifest))!;
+            json["id"]=name; json["name"]=name;
+            File.WriteAllText(manifest,json.ToJsonString());
+            using (CharacterScene.Load(temp)) { }
+            Directory.Move(temp,dest);
+            _roots.Add(name,dest); _dirty=false;
+            Characters.ItemsSource=_roots.Keys.Append(AddEntry).ToArray();
+            Characters.SelectedItem=name;
+        } catch(Exception ex){Status.Text=ex.Message;}
+        finally { if(Directory.Exists(temp))Directory.Delete(temp,true); }
+    }
+
+    private void IntervalEdited(object sender,TextChangedEventArgs e)
+    {
+        if(sender is TextBox { IsKeyboardFocused:true })_dirty=true;
+    }
     private void SelectCharacter(object sender, SelectionChangedEventArgs e)
     {
-        if (_sync || !_roots.TryGetValue(Character,out var root)) return;
+        if (_sync) return;
+        if (Character==AddEntry) { AddCharacter(); return; }
+        if (!_roots.TryGetValue(Character,out var root)) return;
         if (!CanDiscard()) { _sync=true; Characters.SelectedItem=_selectedCharacter; _sync=false; return; }
         try {
             var next=CharacterScene.Load(root); _scene?.Dispose(); _scene=next;
@@ -101,6 +143,9 @@ public partial class MotionStudio : Window
             if (ActionName=="Walk") _scene.StartManualWalk(-1);
             else if (HasBase) _scene.PlayBody(ActionName.ToLowerInvariant(),true);
             SetClip(StudioAnimation.Read(Character,ActionName) ?? new());
+            MinInterval.Text=_clip.MinIntervalSeconds?.ToString() ?? "";
+            MaxInterval.Text=_clip.MaxIntervalSeconds?.ToString() ?? "";
+            MinInterval.IsEnabled=MaxInterval.IsEnabled=ActionName!="Idle";
             _selectedAction=ActionName; _dirty=false;
             Status.Text=HasBase || _clip.Frames.Count>0 ? "Перетащите рисунок на холсте для выравнивания." : "Импортируйте SVG для этого действия.";
         } catch(Exception ex) { Status.Text=ex.Message; }
@@ -123,7 +168,7 @@ public partial class MotionStudio : Window
         var dialog=new OpenFileDialog{Filter="Кадры SVG|*.svg",Multiselect=true};
         if(dialog.ShowDialog(this)!=true)return;
         try { SetClip(StudioAnimation.Import(dialog.FileNames)); _dirty=true; Status.Text=$"Импортировано кадров: {_clip.Frames.Count}"; }
-        catch(Exception ex){ MessageBox.Show(this,ex.Message,"Импорт"); }
+        catch(Exception ex){ Rarity.Desktop.Services.ThemedDialog.Show(this,ex.Message,"Импорт"); }
     }
     private void SelectPart(object sender,SelectionChangedEventArgs e)
     {
@@ -137,6 +182,12 @@ public partial class MotionStudio : Window
     {
         if (_scene==null || (!HasBase && _clip.Frames.Count==0)) { Status.Text="Сначала импортируйте кадры."; return; }
         if (!int.TryParse(Rate.Text,out var fps) || fps is <1 or >120) { Status.Text="Введите частоту от 1 до 120 кадров/с."; return; }
+        int min=0,max=0;
+        bool timed=ActionName!="Idle" && (MinInterval.Text.Trim()!="" || MaxInterval.Text.Trim()!="");
+        if(timed && (!int.TryParse(MinInterval.Text,out min) || !int.TryParse(MaxInterval.Text,out max) || min<1 || max<min))
+        {Status.Text="Введите оба интервала в секундах: минимум от 1, максимум не меньше минимума.";return;}
+        _clip.MinIntervalSeconds=timed?min:null;
+        _clip.MaxIntervalSeconds=timed?max:null;
         try { _clip.Fps=fps; _clip.Save(Character,ActionName); _dirty=false; Status.Text=$"{Character} · {ActionName} — сохранено и назначено."; }
         catch(Exception ex){Status.Text=ex.Message;}
     }
@@ -163,7 +214,7 @@ public partial class MotionStudio : Window
     private void PaintFilm(object? sender,SKPaintSurfaceEventArgs e)
     {
         var c=e.Surface.Canvas;
-        c.Clear(new SKColor(26,23,29));
+        c.Clear(new SKColor(0x12,0x12,0x16));
         if (_scene==null || e.Info.Width<1 || e.Info.Height<1) return;
         var width=(float)e.Info.Width;
         var height=(float)e.Info.Height;
@@ -172,9 +223,9 @@ public partial class MotionStudio : Window
         for(int i=0;i<slots;i++)
         {
             float l=i*width/slots,r=(i+1)*width/slots;
-            paint.Color=new SKColor(92,78,88);
+            paint.Color=new SKColor(0x2A,0x2A,0x34);
             c.DrawRoundRect(new SKRect(l+2,5,r-2,height-5),3,3,paint);
-            paint.Color=new SKColor(175,153,154);
+            paint.Color=new SKColor(0x5E,0x5E,0x70);
             for(float x=l+5;x<r-3;x+=12)
             { c.DrawRect(x,1,5,2,paint); c.DrawRect(x,height-3,5,2,paint); }
             if (!HasBase && _clip.Frames.Count==0) continue;
@@ -234,20 +285,20 @@ public partial class MotionStudio : Window
     }
     private void Paint(object? sender,SKPaintSurfaceEventArgs e)
     {
-        var c=e.Surface.Canvas; c.Clear(new SKColor(32,32,40)); if(_scene==null)return;
+        var c=e.Surface.Canvas; c.Clear(new SKColor(0x14,0x14,0x19)); if(_scene==null)return;
         var scale=.9f*Math.Min((float)e.Info.Width/_scene.Width,(float)e.Info.Height/_scene.Height);
         if(scale<=0)return;
         var x=e.Info.Width/2f; var y=e.Info.Height/2f;
         c.Save(); c.Translate(x-scale*_scene.Width/2,y-scale*_scene.Height/2); c.Scale(scale);
-        using var paint=new SKPaint{Color=new SKColor(94,82,89)};
+        using var paint=new SKPaint{Color=new SKColor(0x1D,0x1D,0x24)};
         c.DrawRect(0,0,_scene.Width,_scene.Height,paint);
-        paint.Color=new SKColor(197,167,151);
+        paint.Color=new SKColor(0x6A,0x5A,0xA0);
         paint.Style=SKPaintStyle.Stroke;
         paint.StrokeWidth=1/scale;
         c.DrawRect(5,5,_scene.Width-10,_scene.Height-10,paint);
         paint.Style=SKPaintStyle.Fill;
         c.ClipRect(new SKRect(0,0,_scene.Width,_scene.Height));
-        paint.Color=new SKColor(118,102,107);
+        paint.Color=new SKColor(0x3A,0x3A,0x46);
         for(int gx=16;gx<_scene.Width;gx+=24)
             for(int gy=16;gy<_scene.Height;gy+=24)
                 c.DrawCircle(gx,gy,1/scale,paint);

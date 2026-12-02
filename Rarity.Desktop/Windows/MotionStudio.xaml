@@ -1,141 +1,98 @@
-<Window x:Class="Rarity.Desktop.Windows.MotionStudio" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sk="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF" Title="Студия анимации" Width="1080" Height="730" MinWidth="760" MinHeight="480" Background="#17171D" Foreground="#F6F1FB" FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True">
+<Window x:Class="Rarity.Desktop.Windows.MotionStudio" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sk="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
+        Title="Студия анимации" Width="1100" Height="740" MinWidth="780" MinHeight="500"
+        Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True">
  <Window.Resources>
-  <Style TargetType="Button">
-   <Setter Property="Background" Value="#383742"/><Setter Property="Foreground" Value="#EEEAF2"/>
-   <Setter Property="BorderBrush" Value="#565460"/><Setter Property="Margin" Value="4"/>
-   <Setter Property="Padding" Value="14,8"/><Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-    <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="{TemplateBinding Padding}">
-     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-    </Border>
-    <ControlTemplate.Triggers>
-     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#494753"/></Trigger>
-     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Background" Value="#302F39"/></Trigger>
-     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#B0AAB8"/></Trigger>
-     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger>
-    </ControlTemplate.Triggers>
-   </ControlTemplate></Setter.Value></Setter>
+  <Style TargetType="ComboBox" BasedOn="{StaticResource RarityDarkComboBox}">
+   <Setter Property="Margin" Value="0,5,0,14"/>
   </Style>
-  <Style TargetType="ComboBoxItem">
-   <Setter Property="Foreground" Value="#EEEAF2"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
-    <Border x:Name="Row" Background="#302F39" Padding="9,6"><ContentPresenter/></Border>
-    <ControlTemplate.Triggers>
-     <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#494452"/></Trigger>
-     <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="#53505D"/></Trigger>
-    </ControlTemplate.Triggers>
-   </ControlTemplate></Setter.Value></Setter>
+  <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource LabelText}">
+   <Setter Property="FontWeight" Value="SemiBold"/>
   </Style>
-  <Style TargetType="ComboBox">
-   <Setter Property="Foreground" Value="#EEEAF2"/><Setter Property="Margin" Value="0,5,0,14"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
-    <Grid>
-     <Border x:Name="Field" Background="#33323B" BorderBrush="#565460" BorderThickness="1" CornerRadius="5">
-      <DockPanel Margin="9,6"><TextBlock DockPanel.Dock="Right" Text="▾" Foreground="#C3BDCA" Margin="8,0,0,0"/>
-       <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
-      </DockPanel>
-     </Border>
-     <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
-      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"/></ControlTemplate></ToggleButton.Template>
-     </ToggleButton>
-     <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False">
-      <Border Background="#302F39" BorderBrush="#565460" BorderThickness="1" CornerRadius="5" Padding="2" MinWidth="{Binding ActualWidth, ElementName=Field}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
-       <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
-      </Border>
-     </Popup>
-    </Grid>
-    <ControlTemplate.Triggers>
-     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Field" Property="Background" Value="#403E49"/></Trigger>
-     <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Field" Property="BorderBrush" Value="#A49BAD"/></Trigger>
-     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Field" Property="Opacity" Value=".6"/></Trigger>
-    </ControlTemplate.Triggers>
-   </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style TargetType="TextBox"><Setter Property="Background" Value="#33323B"/><Setter Property="Foreground" Value="#EEEAF2"/><Setter Property="BorderBrush" Value="#565460"/><Setter Property="CaretBrush" Value="#EEEAF2"/></Style>
-  <Style x:Key="Caption" TargetType="TextBlock">
-   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#D2CDD9"/>
-   <Setter Property="FontSize" Value="12"/>
-  </Style>
-  <Style x:Key="FlatTrackButton" TargetType="RepeatButton">
-   <Setter Property="Focusable" Value="False"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton">
-    <Border Height="4" VerticalAlignment="Center" CornerRadius="2" Background="{TemplateBinding Background}"/>
-   </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style x:Key="Scrubber" TargetType="Slider">
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
-    <Grid Height="28" Background="Transparent">
-     <Track x:Name="PART_Track" VerticalAlignment="Center" Height="20">
-      <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource FlatTrackButton}" Background="#9484A7" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
-      <Track.Thumb><Thumb Width="14" Cursor="Hand"><Thumb.Template><ControlTemplate TargetType="Thumb">
-       <Border Width="12" Height="16" CornerRadius="4" Background="#CDC0DB" BorderBrush="#52485E" BorderThickness="1"/>
-      </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
-      <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource FlatTrackButton}" Background="#494650" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
-     </Track>
-    </Grid>
-   </ControlTemplate></Setter.Value></Setter>
+  <Style x:Key="PanelTitle" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/>
   </Style>
  </Window.Resources>
  <Grid Margin="16">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <Border Margin="0,0,0,12" CornerRadius="14,14,4,4" BorderBrush="#76617A" BorderThickness="1" ClipToBounds="True">
-   <Border.Background><LinearGradientBrush StartPoint="0,1" EndPoint="1,0"><GradientStop Color="#30202F"/><GradientStop Color="#4A334B" Offset=".55"/><GradientStop Color="#292738" Offset="1"/></LinearGradientBrush></Border.Background>
-   <Grid Height="112" ClipToBounds="True">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="128"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <Viewbox Grid.ColumnSpan="3" Stretch="Fill" IsHitTestVisible="False"><Canvas Width="1000" Height="112">
-     <Path Stroke="#615166" StrokeThickness="18" Data="M80,140 C250,-25 320,160 540,62 S780,8 980,-64"/>
-     <Path Stroke="#8D7185" StrokeThickness="1.5" Data="M80,151 C250,-14 320,171 540,73 S780,19 980,-53"/>
-     <Path Stroke="#806A78" Data="M0,8 H1000 M0,104 H1000"/>
-     <Path Stroke="#A98C81" Fill="#584553" Data="M290,8 l5,-5 5,5 -5,5 Z M612,104 l5,-5 5,5 -5,5 Z"/>
-    </Canvas></Viewbox>
-    
-    <Grid Grid.Column="0" ClipToBounds="True" Margin="8,0,0,0">
-     <Ellipse Width="100" Height="100" Fill="#625064" Stroke="#AE958B"/>
-     <Ellipse Width="92" Height="92" Stroke="#846E7D"/>
-     <Image x:Name="Portrait" Width="106" Height="106" Stretch="Uniform"/>
+
+  <!-- Шапка: персонаж / действие и основные команды -->
+  <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Grid Grid.Column="0" Width="52" Height="52" ClipToBounds="True" Margin="0,0,14,0">
+     <Ellipse Fill="{StaticResource AccentSoftBrush}" Stroke="#43386A" StrokeThickness="1"/>
+     <Image x:Name="Portrait" Width="58" Height="58" Stretch="Uniform"/>
     </Grid>
-    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
-     <TextBlock Text="Студия анимации" FontFamily="Georgia" FontStyle="Italic" Foreground="#F6EADE" FontSize="32"/>
-     <StackPanel Orientation="Horizontal" Margin="3,5,0,0"><TextBlock Text="{Binding SelectedItem, ElementName=Characters}" Foreground="#E1CBD6"/><TextBlock Text="  /  " Foreground="#AA889F"/><TextBlock Text="{Binding SelectedItem, ElementName=Actions}" Foreground="#E1CBD6"/></StackPanel>
+    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+     <TextBlock Text="RARITY  /  MOTION STUDIO" Style="{StaticResource EyebrowText}"/>
+     <TextBlock Text="Студия анимации" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0"/>
+     <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+      <TextBlock Text="{Binding SelectedItem, ElementName=Characters}" Foreground="{StaticResource TextSecondaryBrush}"/>
+      <TextBlock Text="  /  " Foreground="{StaticResource TextMutedBrush}"/>
+      <TextBlock Text="{Binding SelectedItem, ElementName=Actions}" Foreground="{StaticResource TextSecondaryBrush}"/>
+     </StackPanel>
     </StackPanel>
-    <StackPanel Grid.Column="2" Margin="8,0,16,0" VerticalAlignment="Center">
-     <Button Content="▶   Запустить" Click="Launch" Padding="16,8" Background="#624858" BorderBrush="#AC8C92" Foreground="#FFF1E4"/>
-     <StackPanel Orientation="Horizontal"><Button Content="Тест" Click="Test" Padding="10,4"/><Button Content="Сохранить" Click="Save" Padding="10,4"/></StackPanel>
+    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button Content="Тест" Click="Test" Padding="14,7" Margin="0,0,8,0"/>
+     <Button Content="Сохранить" Click="Save" Padding="14,7" Margin="0,0,8,0"/>
+     <Button Content="▶   Запустить" Click="Launch" Style="{StaticResource PrimaryButton}" Padding="18,7"/>
     </StackPanel>
    </Grid>
   </Border>
+
   <Grid Grid.Row="1">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="260"/></Grid.ColumnDefinitions>
    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <Border BorderBrush="#403C49" BorderThickness="1" CornerRadius="12" Background="#202028" Padding="1">
-    <DockPanel><Border DockPanel.Dock="Top" Padding="15,9" BorderThickness="0,0,0,1" BorderBrush="#38353F">
-     <DockPanel><Button DockPanel.Dock="Right" Content="⌖   По центру" Margin="0" Padding="9,2" Click="Center"/><TextBlock Text="Раскадровка" FontFamily="Georgia" FontSize="17" Foreground="#E1CDC2" VerticalAlignment="Center"/></DockPanel>
-    </Border>
-    <sk:SKElement x:Name="Stage" Margin="5" PaintSurface="Paint" MouseLeftButtonDown="BeginDrag" MouseMove="Drag" MouseLeftButtonUp="EndDrag"/>
+
+   <!-- Раскадровка -->
+   <Border Style="{StaticResource Card}" ClipToBounds="True">
+    <DockPanel>
+     <Border DockPanel.Dock="Top" Padding="16,9" BorderThickness="0,0,0,1" BorderBrush="{StaticResource BorderBrushSoft}">
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Content="⌖   По центру" Padding="10,4" Click="Center" Style="{StaticResource GhostButton}"/>
+       <TextBlock Text="Раскадровка" Style="{StaticResource PanelTitle}" VerticalAlignment="Center"/>
+      </DockPanel>
+     </Border>
+     <sk:SKElement x:Name="Stage" Margin="6" PaintSurface="Paint" MouseLeftButtonDown="BeginDrag" MouseMove="Drag" MouseLeftButtonUp="EndDrag"/>
     </DockPanel>
    </Border>
-   <Border Grid.Row="1" Background="#24232C" BorderBrush="#403C49" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,12,0,0">
+
+   <!-- Таймлайн -->
+   <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0">
     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <DockPanel Margin="4,0,4,5"><TextBlock x:Name="FrameLabel" DockPanel.Dock="Right" Foreground="#C3B6CE" FontFamily="Consolas"/><TextBlock Text="Таймлайн" Style="{StaticResource Caption}"/></DockPanel>
-     <StackPanel Grid.Row="1"><sk:SKElement x:Name="Film" Height="47" Cursor="Hand" ToolTip="Перейти к этой части анимации" PaintSurface="PaintFilm" MouseLeftButtonDown="SeekFilm"/><DockPanel><Button x:Name="Transport" Width="92" Content="Пауза" Click="TogglePlay"/><Slider x:Name="Timeline" Style="{StaticResource Scrubber}" Margin="12,0,4,0" VerticalAlignment="Center" Minimum="0" Maximum="1" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="Seek" ToolTip="Перейти к кадру"/></DockPanel></StackPanel>
+     <DockPanel Margin="2,0,2,8"><TextBlock x:Name="FrameLabel" DockPanel.Dock="Right" Foreground="{StaticResource TextSecondaryBrush}" FontFamily="Cascadia Mono, Consolas" FontSize="12"/><TextBlock Text="Таймлайн" Style="{StaticResource PanelTitle}"/></DockPanel>
+     <StackPanel Grid.Row="1">
+      <sk:SKElement x:Name="Film" Height="47" Cursor="Hand" ToolTip="Перейти к этой части анимации" PaintSurface="PaintFilm" MouseLeftButtonDown="SeekFilm"/>
+      <DockPanel Margin="0,8,0,0">
+       <Button x:Name="Transport" Width="92" Content="Пауза" Click="TogglePlay"/>
+       <Slider x:Name="Timeline" Margin="14,0,4,0" VerticalAlignment="Center" Minimum="0" Maximum="1" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="Seek" ToolTip="Перейти к кадру"/>
+      </DockPanel>
+     </StackPanel>
     </Grid>
    </Border>
-   <Border Grid.Column="2" Grid.RowSpan="2" CornerRadius="12" BorderBrush="#403C49" BorderThickness="1" Background="#26252E" Padding="16">
+
+   <!-- Свойства сцены -->
+   <Border Grid.Column="2" Grid.RowSpan="2" Style="{StaticResource Card}" Padding="16">
     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
-     <TextBlock Text="Сцена" FontFamily="Georgia" FontSize="21" Foreground="#E6D0C2" Margin="0,0,0,12"/>
+     <TextBlock Text="Сцена" Style="{StaticResource SectionText}" Margin="0,0,0,12"/>
      <TextBlock Text="Персонаж" Style="{StaticResource Caption}"/><ComboBox x:Name="Characters" SelectionChanged="SelectCharacter"/>
      <TextBlock Text="Действие" Style="{StaticResource Caption}"/><ComboBox x:Name="Actions" SelectionChanged="SelectAction"/>
+     <TextBlock Text="Пауза между запусками, с" Style="{StaticResource Caption}"/>
+     <UniformGrid Columns="2" Margin="0,5,0,14">
+      <StackPanel Margin="0,0,4,0"><TextBlock Text="От" Style="{StaticResource MutedText}" Margin="0,0,0,3"/><TextBox x:Name="MinInterval" Padding="7,6" TextChanged="IntervalEdited" ToolTip="Пустые поля — обычное поведение"/></StackPanel>
+      <StackPanel Margin="4,0,0,0"><TextBlock Text="До" Style="{StaticResource MutedText}" Margin="0,0,0,3"/><TextBox x:Name="MaxInterval" Padding="7,6" TextChanged="IntervalEdited"/></StackPanel>
+     </UniformGrid>
      <Button Content="Импорт SVG…" Margin="0,0,0,4" Click="Import"/>
-     <Border Height="1" Background="#413D48" Margin="0,14"/>
-     <TextBlock Text="Слои и движение" FontFamily="Georgia" FontSize="20" Foreground="#E6D0C2" Margin="0,0,0,12"/>
+     <Border Height="1" Background="{StaticResource BorderBrushSoft}" Margin="0,16"/>
+     <TextBlock Text="Слои и движение" Style="{StaticResource SectionText}" Margin="0,0,0,12"/>
      <TextBlock Text="Объект" Style="{StaticResource Caption}"/><ComboBox x:Name="Parts" SelectionChanged="SelectPart"/>
      <TextBlock Text="Движение объекта" Style="{StaticResource Caption}"/><ComboBox x:Name="Effects" SelectionChanged="SelectEffect"/>
-     <DockPanel Margin="0,0,0,14"><TextBox x:Name="Rate" DockPanel.Dock="Right" Width="52" Padding="5" HorizontalContentAlignment="Center"/>
+     <DockPanel Margin="0,0,0,14"><TextBox x:Name="Rate" DockPanel.Dock="Right" Width="56" Padding="5,6" HorizontalContentAlignment="Center"/>
       <TextBlock Text="Кадров в секунду" VerticalAlignment="Center" Style="{StaticResource Caption}"/></DockPanel>
-     
     </StackPanel></ScrollViewer>
    </Border>
   </Grid>
-  <TextBlock Grid.Row="2" x:Name="Status" Margin="2,10,0,0" Foreground="#B4ADBE" TextTrimming="CharacterEllipsis"/>
+  <TextBlock Grid.Row="2" x:Name="Status" Margin="2,10,0,0" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
  </Grid>
 </Window>

@@ -34,7 +34,7 @@ internal sealed class StudioActions : IDisposable
         if(!string.Equals(_action,action,StringComparison.OrdinalIgnoreCase))_elapsed=0;
         _action=action; _elapsed+=dt;
     }
-    public void Draw(SKCanvas canvas,CharacterScene scene)
+    public void Draw(SKCanvas canvas,CharacterScene scene, bool alreadySupersampled = false)
     {
         var clip=Get(_action??"Idle");
         if(clip?.Clip.Frames.Count>0)clip.Draw(canvas,scene.Width,scene.Height,_elapsed);
@@ -42,7 +42,7 @@ internal sealed class StudioActions : IDisposable
         {
             canvas.Save();
             if(clip!=null)canvas.Translate(clip.Clip.X,clip.Clip.Y);
-            scene.Draw(canvas);canvas.Restore();
+            scene.Draw(canvas, alreadySupersampled);canvas.Restore();
         }
     }
     public bool HitTest(CharacterScene scene,double x,double y)

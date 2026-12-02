@@ -6,9 +6,23 @@
         ResizeMode="NoResize" ShowInTaskbar="True" Topmost="True" WindowState="Normal"
         Width="260" Height="325" Title="Rarity Desktop Companion">
   <Window.ContextMenu>
-    <ContextMenu>
-      <MenuItem x:Name="CustomActions" Header="Действия"/>
-      <MenuItem Header="Студия анимации…  (Ctrl+Shift+A)" Click="OnOpenAnimationStudio" />
+    <!-- Внешний вид меню (фон без белого гаттера слева, hover, галочки, подменю) задан в App.xaml -->
+    <ContextMenu MinWidth="236" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
+      <MenuItem Header="Открыть диалог" Click="OnOpenDialogue">
+        <MenuItem.Icon><TextBlock Text="&#xE8BD;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/></MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="VoiceToggle" Header="Голосовой ввод" IsCheckable="True" Click="ToggleVoice"/>
+      <Separator/>
+      <MenuItem x:Name="CustomActions" Header="Действия Рарити">
+        <MenuItem.Icon><TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/></MenuItem.Icon>
+      </MenuItem>
+      <Separator/>
+      <MenuItem Header="Настройки AI и голоса…" Click="OnOpenAiSettings">
+        <MenuItem.Icon><TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/></MenuItem.Icon>
+      </MenuItem>
+      <MenuItem Header="Студия анимации…" InputGestureText="Ctrl+Shift+A" Click="OnOpenAnimationStudio">
+        <MenuItem.Icon><TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/></MenuItem.Icon>
+      </MenuItem>
     </ContextMenu>
   </Window.ContextMenu>
   <skia:SKElement x:Name="Stage" Focusable="True" PaintSurface="OnPaintSurface" />

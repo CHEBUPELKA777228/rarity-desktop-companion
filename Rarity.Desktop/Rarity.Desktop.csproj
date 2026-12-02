@@ -14,6 +14,7 @@
     <ProjectReference Include="..\Rarity.Core\Rarity.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="Voice\listen.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\public\assets\characters\placeholder\**\*">
       <Link>assets\characters\placeholder\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

@@ -16,6 +16,8 @@ internal sealed class StudioAnimation
     public int Fps { get; set; } = 24;
     public List<List<StudioPart>> Frames { get; set; } = [];
     public Dictionary<string,string> Motions { get; set; } = [];
+    public int? MinIntervalSeconds { get; set; }
+    public int? MaxIntervalSeconds { get; set; }
     public static event Action<string,string>? Saved;
 
     private static string FileFor(string character, string action) => Path.Combine(

@@ -1,0 +1,51 @@
+<Window x:Class="Rarity.Desktop.Windows.PersonaEditorWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Личность Рарити" Width="780" Height="840" MinWidth="620" MinHeight="600" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
+ <Window.Resources>
+  <Style TargetType="TextBox" BasedOn="{StaticResource RarityDarkTextBox}">
+   <Setter Property="Padding" Value="9,7"/><Setter Property="Margin" Value="0,5,0,16"/>
+  </Style>
+ </Window.Resources>
+ <DockPanel>
+  <Border DockPanel.Dock="Top" Padding="28,20,28,16" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,0,0,1">
+   <StackPanel>
+    <TextBlock Text="RARITY  /  PERSONA" Style="{StaticResource EyebrowText}"/>
+    <TextBlock Text="Профиль личности" FontSize="24" FontWeight="SemiBold" Margin="0,2,0,0"/>
+    <TextBlock Text="Поля хранятся отдельно от кода и добавляются к system prompt." Style="{StaticResource LabelText}" FontSize="13" Margin="0,4,0,0"/>
+   </StackPanel>
+  </Border>
+  <Border DockPanel.Dock="Bottom" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,1,0,0" Padding="28,12">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+     <Button Content="Импорт…" Click="Import" Padding="14,7" Margin="0,0,8,0"/>
+     <Button Content="Экспорт…" Click="Export" Padding="14,7" Margin="0,0,8,0"/>
+     <Button Content="Сбросить канон" Click="Reset" Style="{StaticResource DangerButton}" Padding="14,7" Margin="0,0,8,0"/>
+     <Button Content="Сохранить" Click="Save" Style="{StaticResource PrimaryButton}" Padding="20,7" MinWidth="112"/>
+    </StackPanel>
+    <TextBlock x:Name="Status" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"/>
+   </DockPanel>
+  </Border>
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel MaxWidth="720" Margin="28,20,28,12">
+    <TextBlock Text="Название профиля" Style="{StaticResource LabelText}"/>
+    <TextBox x:Name="NameBox"/>
+    <TextBlock Text="Identity — кто она" Style="{StaticResource LabelText}"/>
+    <TextBox x:Name="IdentityBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" VerticalScrollBarVisibility="Auto"/>
+    <TextBlock Text="Personality — черты характера" Style="{StaticResource LabelText}"/>
+    <TextBox x:Name="PersonalityBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" VerticalScrollBarVisibility="Auto"/>
+    <TextBlock Text="Speech Style — манера речи" Style="{StaticResource LabelText}"/>
+    <TextBox x:Name="SpeechStyleBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" VerticalScrollBarVisibility="Auto"/>
+    <TextBlock Text="Values — ценности" Style="{StaticResource LabelText}"/>
+    <TextBox x:Name="ValuesBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" VerticalScrollBarVisibility="Auto"/>
+    <TextBlock Text="Interests — интересы" Style="{StaticResource LabelText}"/>
+    <TextBox x:Name="InterestsBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" VerticalScrollBarVisibility="Auto"/>
+    <TextBlock Text="Knowledge — знания и ограничения" Style="{StaticResource LabelText}"/>
+    <TextBox x:Name="KnowledgeBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" VerticalScrollBarVisibility="Auto"/>
+    <TextBlock Text="Relationships — отношения" Style="{StaticResource LabelText}"/>
+    <TextBox x:Name="RelationshipsBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" VerticalScrollBarVisibility="Auto"/>
+    <TextBlock Text="Behavioral Rules — поведенческие правила" Style="{StaticResource LabelText}"/>
+    <TextBox x:Name="RulesBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" VerticalScrollBarVisibility="Auto"/>
+    <TextBlock Text="Emotional Range — эмоциональный диапазон" Style="{StaticResource LabelText}"/>
+    <TextBox x:Name="EmotionsBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" VerticalScrollBarVisibility="Auto"/>
+  </StackPanel></ScrollViewer>
+ </DockPanel>
+</Window>

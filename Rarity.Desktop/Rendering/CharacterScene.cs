@@ -74,13 +74,29 @@ internal sealed class CharacterScene : IDisposable
             canvas.Flush();
         }
         _alphaMask = new byte[width * height];
+        var minX = width;
+        var minY = height;
+        var maxX = -1;
+        var maxY = -1;
         for (var y = 0; y < height; y++)
         for (var x = 0; x < width; x++)
-            _alphaMask[y * width + x] = bitmap.GetPixel(x, y).Alpha;
+        {
+            var alpha = bitmap.GetPixel(x, y).Alpha;
+            _alphaMask[y * width + x] = alpha;
+            if (alpha <= 16) continue;
+            minX = Math.Min(minX, x);
+            minY = Math.Min(minY, y);
+            maxX = Math.Max(maxX, x);
+            maxY = Math.Max(maxY, y);
+        }
+        VisibleBounds = maxX >= minX && maxY >= minY
+            ? new SKRectI(minX, minY, maxX + 1, maxY + 1)
+            : new SKRectI(0, 0, width, height);
     }
 
     public int Width { get; }
     public int Height { get; }
+    public SKRectI VisibleBounds { get; }
     public IReadOnlySet<string> ExpressionNames { get; }
     public IReadOnlySet<string> BodyClipNames { get; }
     public string? TakeAmbientAction() => _runtime.TakeAmbientAction();
@@ -404,7 +420,7 @@ internal sealed class CharacterScene : IDisposable
         return true;
     }
 
-    public void Draw(SKCanvas canvas)
+    public void Draw(SKCanvas canvas, bool alreadySupersampled = false)
     {
         canvas.Save();
         // The character always faces left in the source art. When it walks
@@ -415,7 +431,7 @@ internal sealed class CharacterScene : IDisposable
         {
             var mirrorAxisX = authoredWalk.MirrorAxisX;
             var shouldMirror = directionalWalk is null && _runtime.WalkDirection > 0;
-            if (_fastRendering)
+            if (_fastRendering || alreadySupersampled)
             {
                 if (shouldMirror)
                 {
@@ -438,7 +454,7 @@ internal sealed class CharacterScene : IDisposable
         }
         if ((_runtime.WalkDirection > 0 ? _idleRight : _idleLeft) is { } idlePose)
         {
-            if (_fastRendering) DrawIdle(canvas, idlePose);
+            if (_fastRendering || alreadySupersampled) DrawIdle(canvas, idlePose);
             else DrawSupersampled(canvas, highCanvas => DrawIdle(highCanvas, idlePose));
             canvas.Restore();
             return;
