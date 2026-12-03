@@ -154,7 +154,7 @@ public sealed class CharacterRuntime
         return action;
     }
 
-    public void Update(double dt, double? lookX = null, double? lookY = null)
+    public void Update(double dt, double? lookX = null, double? lookY = null, bool allowAmbientBlink = true)
     {
         dt = double.IsFinite(dt) ? Math.Clamp(dt, 0, .1) : 0;
         foreach (var key in _poses.Keys.ToArray()) _poses[key] = NodePose.Identity;
@@ -205,7 +205,7 @@ public sealed class CharacterRuntime
         _gazeY += (gazeTargetY - _gazeY) * gazeLerp;
         if (_time >= _nextBlink)
         {
-            _blinkStarted = _time;
+            if (allowAmbientBlink) _blinkStarted = _time;
             _nextBlink = _time + Between(MinBlinkIntervalSeconds, MaxBlinkIntervalSeconds);
         }
         var blinkElapsed = _time - _blinkStarted;

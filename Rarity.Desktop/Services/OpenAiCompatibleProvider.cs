@@ -42,16 +42,17 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
         using var timeout = CreateTimeout(request.Endpoint, cancellationToken);
         var uri = BuildEndpoint(request.Endpoint.BaseUrl, "chat/completions");
         var hasImage = request.Messages.Any(m => m.ImageUrl is not null);
+        var localQwen = uri.IsLoopback && request.Model.Contains("qwen3", StringComparison.OrdinalIgnoreCase);
         var payload = new
         {
             model = request.Model,
-            messages = BuildMessages(request.Messages),
+            messages = BuildMessages(request.Messages, localQwen),
             temperature = request.Temperature,
             top_p = request.TopP,
             max_tokens = request.MaxTokens,
             stream = request.Streaming,
-            reasoning_effort = hasImage ? "none" : null,
-            chat_template_kwargs = hasImage ? new { enable_thinking = false } : null,
+            reasoning_effort = hasImage || localQwen ? "none" : null,
+            chat_template_kwargs = hasImage || localQwen ? new { enable_thinking = false } : null,
         };
         using var message = new HttpRequestMessage(HttpMethod.Post, uri)
         {
@@ -95,18 +96,22 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
     public async Task<AiCompletionResult> CompleteWithToolsAsync(AiCompletionRequest request, CancellationToken cancellationToken)
     {
         using var timeout = CreateTimeout(request.Endpoint, cancellationToken);
+        var uri = BuildEndpoint(request.Endpoint.BaseUrl, "chat/completions");
+        var localQwen = uri.IsLoopback && request.Model.Contains("qwen3", StringComparison.OrdinalIgnoreCase);
         var payload = new
         {
             model = request.Model,
-            messages = BuildMessages(request.Messages),
+            messages = BuildMessages(request.Messages, localQwen),
             temperature = request.Temperature,
             top_p = request.TopP,
             max_tokens = request.MaxTokens,
             stream = false,
+            reasoning_effort = localQwen ? "none" : null,
+            chat_template_kwargs = localQwen ? new { enable_thinking = false } : null,
             tools = request.Tools?.Select(t => new { type = "function", function = new { name = t.Name, description = t.Description, parameters = ParseSchema(t.ParametersJson) } }).ToArray(),
             tool_choice = request.Tools is { Count: > 0 } ? "auto" : null,
         };
-        using var message = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Endpoint.BaseUrl, "chat/completions"))
+        using var message = new HttpRequestMessage(HttpMethod.Post, uri)
         {
             Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json"),
         };
@@ -133,17 +138,20 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
         return new(content, calls);
     }
 
-    private static object[] BuildMessages(IEnumerable<AiMessage> messages) => messages.Select(m =>
+    private static object[] BuildMessages(IReadOnlyList<AiMessage> messages, bool localQwen) => messages.Select((m, index) =>
     {
         if (m.ToolCalls is { Count: > 0 })
             return (object)new { role = m.Role, content = (string?)null, tool_calls = m.ToolCalls.Select(c => new { id = c.Id, type = "function", function = new { name = c.Name, arguments = c.ArgumentsJson } }).ToArray() };
         if (m.ToolCallId is not null) return new { role = "tool", tool_call_id = m.ToolCallId, content = m.Content };
+        var text = localQwen && index == messages.Count - 1 && m.Role == "user" &&
+            !m.Content.EndsWith("/no_think", StringComparison.Ordinal)
+            ? m.Content + "\n/no_think" : m.Content;
         if (m.ImageUrl is not null) return new { role = m.Role, content = new object[]
         {
-            new { type = "text", text = m.Content },
+            new { type = "text", text },
             new { type = "image_url", image_url = new { url = m.ImageUrl } }
         }};
-        return new { role = m.Role, content = m.Content };
+        return new { role = m.Role, content = text };
     }).ToArray();
 
     private static string ReadContentFromParts(JsonElement content) => content.ValueKind == JsonValueKind.Array

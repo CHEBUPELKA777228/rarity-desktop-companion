@@ -14,7 +14,7 @@ internal static class AiToolRegistry
             Uri.TryCreate(settings.ActiveBaseUrl, UriKind.Absolute, out var endpoint) && endpoint.IsLoopback)
         {
             result.Add(new("capture_screen", "Inspect the current primary Windows screen when visual context is needed. Use this before pointing at a visible object.", EmptySchema));
-            result.Add(new("move_cursor", "Move the pointer on the primary screen without clicking. Coordinates range from 0 to 1000 on each axis, origin top left. For a visible object inspect the screen first.", """{"type":"object","properties":{"x":{"type":"integer","minimum":0,"maximum":1000},"y":{"type":"integer","minimum":0,"maximum":1000}},"required":["x","y"],"additionalProperties":false}"""));
+            result.Add(new("move_cursor", "Move the pointer without clicking. For a named Windows taskbar app, pass only taskbar_app with its exact name, e.g. Spotify. For a point on the primary screen pass x and y from 0 to 1000, origin top left. Inspect the screen first for other visual targets.", """{"type":"object","properties":{"x":{"type":"integer","minimum":0,"maximum":1000},"y":{"type":"integer","minimum":0,"maximum":1000},"taskbar_app":{"type":"string","minLength":1,"maxLength":80}},"additionalProperties":false}"""));
         }
         if (settings.AllowCharacterTools)
         {

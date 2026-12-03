@@ -331,11 +331,9 @@ public partial class DialogueWindow : Window
                     });
                 }
                 var chosenEmotion = ExtractEmotion(result.ToString());
-                if (chosenEmotion is { } mood)
-                {
-                    result.Replace(mood.Marker, "");
-                    emotion(mood.State);
-                }
+                var responseText = EmotionMarker.Replace(result.ToString(), "").Trim();
+                result.Clear().Append(responseText);
+                emotion(chosenEmotion ?? "Neutral");
                 Status.Text = "Рарити говорит…";
                 var speech = result.ToString();
                 var sources = speech.IndexOf("\n\nИсточники\n", StringComparison.Ordinal);
@@ -370,7 +368,6 @@ public partial class DialogueWindow : Window
             if (!responseSaved && body is not null) await SaveAsync(chat);
             active = null;
             Controls(); react(DialoguePhase.Idle);
-            emotion("Neutral");
             if (!closed) Input.Focus();
         }
     }
@@ -392,16 +389,20 @@ public partial class DialogueWindow : Window
         return (clean, facts);
     }
 
-    private static (string Marker, string State)? ExtractEmotion(string response)
+    private static readonly System.Text.RegularExpressions.Regex EmotionMarker = new(
+        @"\[\[EMOTION:(Neutral|Happy|Excited|Sad|Annoyed|Angry|Embarrassed|Surprised|Thinking|Concerned)\]\]",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static string? ExtractEmotion(string response)
     {
-        var match=System.Text.RegularExpressions.Regex.Match(response,@"\[\[EMOTION:(Neutral|Happy|Excited|Sad|Annoyed|Angry|Embarrassed|Surprised|Thinking|Concerned)\]\]",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        return match.Success ? (match.Value, match.Groups[1].Value) : null;
+        var matches = EmotionMarker.Matches(response.TrimEnd());
+        return matches.Count > 0 ? matches[^1].Groups[1].Value : null;
     }
 
     private static string StripAudioTags(string text)
     {
         const string tags = @"\[(?:weak|playful|angry|tired|bored|excited|menacing|clears\s+throat|sighing|laughing|humming|coughing|sniffling|sharp\s+exhale|panting|chuckling|yawning|scoffing|gasping|whispering|voice\s+breaking|singing|slowly|softly|pause|sleepy\s+drowsy\s+voice|drunken\s+voice|witch\s+voice)\]";
-        var clean = System.Text.RegularExpressions.Regex.Replace(text, tags, "", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        var clean = System.Text.RegularExpressions.Regex.Replace(EmotionMarker.Replace(text, ""), tags, "", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         clean = System.Text.RegularExpressions.Regex.Replace(clean, @"[ \t]{2,}", " ");
         return clean.Trim();
     }

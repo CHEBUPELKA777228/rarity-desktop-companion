@@ -904,7 +904,517 @@
           }
         ]
       },
-      "head_sway": true
+      "head_sway": true,
+      "gaze_tracking": {
+        "variants": {
+          "breathing/frame-0001-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0002-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0003-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0004-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0005-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0006-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0007-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0008-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0009-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0010-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0011-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0012-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0013-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0014-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0015-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0016-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0017-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0018-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0019-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0020-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0021-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0022-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0023-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "breathing/frame-0024-head5.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-0.svg"
+          ],
+          "blink/head-01.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-02.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-03.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-04.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-05.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-06.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-07.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-08.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-09.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-10.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-11.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-12.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-13.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-14.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-15.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-16.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-17.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-18.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-19.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-20.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-21.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-22.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-23.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-24.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-24.svg"
+          ],
+          "blink/head-01-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-02-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-03-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-04-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-05-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-06-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-07-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-08-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-09-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-10-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-11-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-12-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-13-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-14-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-15-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-16-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-17-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-18-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-19-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-20-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-21-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-22-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-23-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "blink/head-24-before-mouth.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-48.svg"
+          ],
+          "speech/head-01-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-02-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-03-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-04-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-05-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-06-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-07-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-08-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-09-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-10-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-11-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-12-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-13-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-14-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-15-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-16-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-17-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-18-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-19-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-20-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-21-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-22-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-23-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ],
+          "speech/head-24-before.svg": [
+            "gaze/art-0-0.svg",
+            "gaze/art-1-0.svg",
+            "gaze/art-2-72.svg"
+          ]
+        },
+        "eyes": [
+          {
+            "art": "gaze/eye-0-0.svg",
+            "clip_path": " M 18.3 -6.05 Q 19.9677734375 -14.7931640625 14.1 -21.4 6.5298828125 -21.0669921875 -2.25 -18.5 -10.96796875 -15.892578125 -18.05 -8.95 -25.140625 -2.0052734375 -25.7 5.2 -25.66328125 5.79296875 -25.8 6.3 -26.3333984375 13.8443359375 -17.6 21.15 -6.34765625 29.108203125 2.1 21.75 10.5537109375 14.3869140625 13.6 8.55 16.6912109375 2.723828125 18.3 -6.05 Z",
+            "matrix": [
+              0.27282036,
+              -0.02153962,
+              0.09650969,
+              0.95882111,
+              560.38589935,
+              195.36432953
+            ]
+          },
+          {
+            "art": "gaze/eye-1-0.svg",
+            "clip_path": " M 20.95 -3.9 Q 21.2931640625 -12.8759765625 18.6 -19.75 18.531640625 -20.0140625 18.4 -20.3 17.72734375 -20.9228515625 16.95 -21.5 11.383203125 -25.5642578125 1.55 -25.8 -4.7392578125 -25.937890625 -8.9 -24.55 -11.605078125 -23.6236328125 -13.4 -22.05 -13.5533203125 -21.914453125 -13.7 -21.8 -14.7279296875 -20.8037109375 -15.65 -19.75 -16.7126953125 -18.5484375 -17.65 -17.25 -18.3056640625 -16.320703125 -18.9 -15.35 -19.5263671875 -14.329296875 -20.1 -13.25 -21.1880859375 -11.1150390625 -22.05 -8.75 -22.2185546875 -8.19375 -22.4 -7.65 -22.81328125 -6.335546875 -23.15 -5 -23.2998046875 -4.3689453125 -23.45 -3.75 -24.167578125 -0.375 -24.45 3.35 -24.4625 3.5669921875 -24.5 3.75 -24.578125 5.14453125 -24.65 6.5 -24.6796875 7.895703125 -24.7 9.25 -24.650390625 13.2712890625 -24.15 16.9 -23.9861328125 17.8828125 -23.85 18.8 -23.7236328125 19.2986328125 -23.65 19.75 -23.51171875 20.269921875 -23.4 20.75 -23.3322265625 21.0921875 -23.25 21.4 -23.19921875 21.6091796875 -23.15 21.8 -22.9953125 22.410546875 -22.85 23 -22.737109375 23.0298828125 -22.65 23.05 -22.283203125 23.173828125 -21.95 23.3 -18.11484375 24.5380859375 -14.6 25.2 5.605859375 28.9341796875 16 13.25 16.449609375 12.6375 16.85 11.95 20.023046875 6.475390625 20.75 -1.15 20.8111328125 -1.671484375 20.85 -2.2 20.86171875 -2.3943359375 20.85 -2.6 20.924609375 -3.2455078125 20.95 -3.9 Z",
+            "matrix": [
+              -0.99987399,
+              0.01516653,
+              0.00479119,
+              0.99992371,
+              514.57918396,
+              204.03349304
+            ]
+          }
+        ]
+      }
     },
     {
       "id": "mane6",

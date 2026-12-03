@@ -16,6 +16,7 @@ internal sealed class CharacterScene : IDisposable
     private readonly List<CharacterNode> _nodes;
     private readonly (CharacterNode Node, IReadOnlyList<CharacterNode> Chain)[] _drawNodes;
     private readonly Dictionary<string, SKSvg> _pictures;
+    private readonly List<SKPath> _gazeClips;
     private readonly Dictionary<(string Animation, string Node), SourceFrameSequence> _sourceAnimations;
     private AnimateWalk? _animateWalk;
     private readonly AnimateWalk? _walkLeft;
@@ -32,9 +33,11 @@ internal sealed class CharacterScene : IDisposable
     private int _supersampledHeight;
     private bool _fastRendering;
     private string _activeExpression;
+    private double _gazeX;
+    private double _gazeY;
 
     private CharacterScene(int width, int height, List<CharacterNode> nodes,
-        Dictionary<string, SKSvg> pictures,
+        Dictionary<string, SKSvg> pictures, List<SKPath> gazeClips,
         Dictionary<(string Animation, string Node), SourceFrameSequence> sourceAnimations,
         AnimateWalk? animateWalk,
         AnimateWalk? walkLeft,
@@ -54,6 +57,7 @@ internal sealed class CharacterScene : IDisposable
         _nodes = nodes;
         _drawNodes = nodes.OrderBy(node => node.Z).Select(node => (node, Ancestors(node))).ToArray();
         _pictures = pictures;
+        _gazeClips = gazeClips;
         _sourceAnimations = sourceAnimations;
         _animateWalk = animateWalk;
         _walkLeft = walkLeft;
@@ -116,12 +120,14 @@ internal sealed class CharacterScene : IDisposable
     private MagicArtwork? _hornMagic;
     private double _hornMagicTime;
     private float _hornMagicStrength;
+    private bool IsSquinting => _hornMagicStrength > 0 ||
+        (IdleFaceExpression == "curious" && IdleFaceStrength > 0);
 
     public void SetHornMagic(MagicArtwork? artwork, double time, float strength)
     {
         _hornMagic = artwork;
         _hornMagicTime = time;
-        _hornMagicStrength = strength;
+        _hornMagicStrength = artwork is null ? 0 : strength;
     }
     public SKRectI VisibleBounds => (_runtime.WalkDirection > 0 ? _rightMask : _leftMask).Bounds;
     public IReadOnlySet<string> ExpressionNames { get; }
@@ -167,15 +173,47 @@ internal sealed class CharacterScene : IDisposable
     }
     public void Update(double dt, double? lookX, double? lookY)
     {
-        _runtime.Update(dt, lookX, lookY);
+        _runtime.Update(dt, lookX, lookY, allowAmbientBlink: !IsSquinting);
         if (_activeExpression == _runtime.Expression) return;
         _activeExpression = _runtime.Expression;
         var variants = _expressionVariants.GetValueOrDefault(_activeExpression);
         foreach (var node in _nodes)
             node.ActiveVariant = variants?.GetValueOrDefault(node.Id) ?? _defaultVariants.GetValueOrDefault(node.Id);
     }
+
+    public SKPoint? GetGazeOrigin()
+    {
+        var direction = _runtime.WalkDirection;
+        var directionalWalk = direction > 0 ? _walkRight : _walkLeft;
+        var walking = _runtime.HasWalkPose && (directionalWalk ?? _animateWalk) is not null;
+        var animation = walking ? directionalWalk ?? _animateWalk : direction > 0 ? _idleRight : _idleLeft;
+        var layer = animation?.GazeLayer;
+        if (animation is null || layer?.Gaze is not { } gaze) return null;
+
+        var origin = gaze.Origin;
+        if (!walking && SelectHeadTurn(layer, IdleHeadTurnAmount) is { } turn && gaze.Variants.TryGetValue(turn, out var variant))
+        {
+            var eye = variant.Eyes[^1].Bounds;
+            origin = new SKPoint(eye.MidX, eye.MidY);
+        }
+        var x = animation.OffsetX + (origin.X + layer.OffsetX) * animation.Scale;
+        var y = animation.OffsetY + (origin.Y + layer.OffsetY) * animation.Scale;
+        if (walking && directionalWalk is null && direction > 0) x = 2 * animation.MirrorAxisX - x;
+        return new SKPoint((float)x, (float)y);
+    }
+
+    public void UpdatePointerGaze(double dt, double x, double y)
+    {
+        var follow = 1 - Math.Exp(-dt / .11);
+        _gazeX += (x - _gazeX) * follow;
+        _gazeY += (y - _gazeY) * follow;
+        if (x == 0 && Math.Abs(_gazeX) < .001) _gazeX = 0;
+        if (y == 0 && Math.Abs(_gazeY) < .001) _gazeY = 0;
+    }
+
     public string CurrentAction => _runtime.HasWalkPose ? "walk" : _runtime.ActiveBodyClip == "walk" ? "idle" : _runtime.ActiveBodyClip ?? "idle";
     public bool IsWalking => _runtime.IsWalking;
+    public bool IsBlinking => _runtime.BlinkProgress.HasValue;
     public bool IsBodyActionActive => _runtime.IsBodyActionActive;
     public int WalkDirection => _runtime.WalkDirection;
     public void ReverseWalk() => _runtime.ReverseWalk();
@@ -251,6 +289,7 @@ internal sealed class CharacterScene : IDisposable
             node.ActiveVariant = activeVariants?.GetValueOrDefault(node.Id) ?? defaultVariants.GetValueOrDefault(node.Id);
 
         var pictures = new Dictionary<string, SKSvg>(StringComparer.OrdinalIgnoreCase);
+        var gazeClips = new List<SKPath>();
         var sourceAnimations = new Dictionary<(string Animation, string Node), SourceFrameSequence>();
         AnimateWalk? animateWalk = null;
         AnimateWalk? walkLeft = null;
@@ -310,34 +349,36 @@ internal sealed class CharacterScene : IDisposable
                     throw new InvalidDataException($"Invalid walk frame map for node '{nodeId}'.");
             }
             if (root.TryGetProperty("animate_walk", out var animateWalkPath))
-                animateWalk = LoadAnimateWalk(basePath, animateWalkPath.GetString()!, pictures);
+                animateWalk = LoadAnimateWalk(basePath, animateWalkPath.GetString()!, pictures, gazeClips);
             if (root.TryGetProperty("walk_directions", out var walkDirections))
             {
                 if (walkDirections.TryGetProperty("left", out var leftWalkPath))
-                    walkLeft = LoadAnimateWalk(basePath, leftWalkPath.GetString()!, pictures);
+                    walkLeft = LoadAnimateWalk(basePath, leftWalkPath.GetString()!, pictures, gazeClips);
                 if (walkDirections.TryGetProperty("right", out var rightWalkPath))
-                    walkRight = LoadAnimateWalk(basePath, rightWalkPath.GetString()!, pictures);
+                    walkRight = LoadAnimateWalk(basePath, rightWalkPath.GetString()!, pictures, gazeClips);
             }
             if (root.TryGetProperty("idle_directions", out var idleDirections))
             {
                 if (idleDirections.TryGetProperty("left", out var leftPath))
-                    idleLeft = LoadAnimateWalk(basePath, leftPath.GetString()!, pictures);
+                    idleLeft = LoadAnimateWalk(basePath, leftPath.GetString()!, pictures, gazeClips);
                 if (idleDirections.TryGetProperty("right", out var rightPath))
-                    idleRight = LoadAnimateWalk(basePath, rightPath.GetString()!, pictures);
+                    idleRight = LoadAnimateWalk(basePath, rightPath.GetString()!, pictures, gazeClips);
             }
-            return new CharacterScene(width, height, nodes, pictures, sourceAnimations, animateWalk, walkLeft, walkRight, idleLeft, idleRight, walkCycleFrames,
+            return new CharacterScene(width, height, nodes, pictures, gazeClips, sourceAnimations, animateWalk, walkLeft, walkRight, idleLeft, idleRight, walkCycleFrames,
                 expressionVariants, defaultVariants, expressionNames, bodyClips, new CharacterRuntime(clips, expressionNames,
                     blinkDurationMs: blinkDurationMs, walkFrameRate: walkFrameRate), defaultExpression);
         }
         catch
         {
             foreach (var picture in pictures.Values) picture.Dispose();
+            foreach (var clip in gazeClips) clip.Dispose();
             foreach (var sequence in sourceAnimations.Values) sequence.Dispose();
             throw;
         }
     }
 
-    private static AnimateWalk LoadAnimateWalk(string basePath, string manifestPath, Dictionary<string, SKSvg> pictures)
+    private static AnimateWalk LoadAnimateWalk(string basePath, string manifestPath, Dictionary<string, SKSvg> pictures,
+        List<SKPath> gazeClips)
     {
         if (Path.IsPathRooted(manifestPath) || manifestPath.Contains("..", StringComparison.Ordinal))
             throw new InvalidDataException($"Invalid Animate walk manifest path: {manifestPath}");
@@ -429,7 +470,34 @@ internal sealed class CharacterScene : IDisposable
                 : null;
             var headSway = definition.TryGetProperty("head_sway", out var sway) && sway.GetBoolean();
             var facePaths = faceFrames is null ? [] : faceFrames.Values.SelectMany(items => items);
-            foreach (var path in layerPaths.Concat(turnToward).Concat(turnAway).Concat(facePaths)
+            GazeOverlay? gaze = null;
+            if (definition.TryGetProperty("gaze_tracking", out var tracking))
+            {
+                GazeEye[] ReadEyes(JsonElement list) => list.EnumerateArray().Select(eye =>
+                {
+                    var matrix = ReadSvgMatrix(eye.GetProperty("matrix"));
+                    var clip = SKPath.ParseSvgPathData(eye.GetProperty("clip_path").GetString())
+                        ?? throw new InvalidDataException($"Invalid eye outline in layer '{id}'.");
+                    gazeClips.Add(clip);
+                    clip.Transform(matrix);
+                    return new GazeEye(AssetPath(eye.GetProperty("art").GetString()!), clip, clip.TightBounds);
+                }).ToArray();
+                var eyes = ReadEyes(tracking.GetProperty("eyes"));
+                var variants = tracking.GetProperty("variants").EnumerateObject().ToDictionary(
+                    item => AssetPath(item.Name),
+                    item => new GazeFrame(eyes, item.Value.EnumerateArray().Select(part => AssetPath(part.GetString()!)).ToArray()),
+                    StringComparer.OrdinalIgnoreCase);
+                if (tracking.TryGetProperty("turn_variants", out var turns))
+                    foreach (var turn in turns.EnumerateObject())
+                        variants.Add(AssetPath(turn.Name), new GazeFrame(ReadEyes(turn.Value.GetProperty("eyes")),
+                            turn.Value.GetProperty("parts").EnumerateArray().Select(part => AssetPath(part.GetString()!)).ToArray()));
+                if (eyes.Length != 2 || variants.Values.Any(variant => variant.Eyes.Length != 2 || variant.Parts.Length != 3))
+                    throw new InvalidDataException($"Invalid gaze layers for '{id}'.");
+                var nearEye = eyes[1].Bounds;
+                gaze = new(variants, new SKPoint(nearEye.MidX, nearEye.MidY));
+                layerPaths = layerPaths.Concat(variants.Values.SelectMany(variant => variant.Parts.Concat(variant.Eyes.Select(eye => eye.Art))));
+            }
+            foreach (var path in layerPaths.Concat(turnToward).Concat(turnAway).Concat(facePaths.Where(path => gaze?.Variants.ContainsKey(path) != true))
                 .Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (Path.IsPathRooted(path) || path.Contains("..", StringComparison.Ordinal))
@@ -447,7 +515,7 @@ internal sealed class CharacterScene : IDisposable
             layerList.Add(new AnimateWalkLayer(id, definition.GetProperty("z").GetInt32(),
                 definition.TryGetProperty("motion", out var motion) ? motion.GetString() : null,
                 pivot.Item1, pivot.Item2, layerOffset.Item1, layerOffset.Item2, paths, mouthFrames, speech, blink,
-                turnToward, turnAway, headSway, faceFrames));
+                turnToward, turnAway, headSway, faceFrames, gaze));
         }
         var mirrorAxisX = root.TryGetProperty("mirror_axis_x", out var mirrorAxis)
             ? mirrorAxis.GetDouble() : 300d;
@@ -609,8 +677,8 @@ internal sealed class CharacterScene : IDisposable
         var frame = (_runtime.WalkFrame % animation.FrameCount + animation.FrameCount) % animation.FrameCount;
         var stride = _runtime.WalkFramePosition * Math.Tau / (2 * animation.FrameCount);
         var ramp = Math.Clamp(_runtime.WalkFramePosition / 5, 0, 1);
-        var headAngle = IdleHeadSway() * (1 - ramp) + Math.Sin(stride - .45) * 1.05 * ramp;
-        var headBob = Math.Sin(stride - .8) * .55 * ramp;
+        var headAngle = IdleHeadSway() * (1 - ramp) + Math.Sin(stride - .45) * 1.2 * ramp;
+        var headBob = Math.Sin(stride - .8) * .62 * ramp;
         foreach (var layer in animation.Layers)
         {
             var pose = layer.Motion is { } motion ? _runtime.Poses.GetValueOrDefault(motion, NodePose.Identity) : NodePose.Identity;
@@ -653,12 +721,11 @@ internal sealed class CharacterScene : IDisposable
 
     private void DrawIdle(SKCanvas canvas, AnimateWalk animation)
     {
-        var turnAmount = Math.Clamp(IdleHeadTurnAmount, -1, 1);
+        var turnAmount = _hornMagicStrength > .15 ? 0 : Math.Clamp(IdleHeadTurnAmount, -1, 1);
         var headAngle = (float)IdleHeadSway();
         foreach (var layer in animation.Layers)
         {
-            var turnFrames = turnAmount < 0 ? layer.TurnAway : layer.TurnToward;
-            var frame = (int)Math.Round(Math.Abs(turnAmount) * turnFrames.Length) - 1;
+            var turn = SelectHeadTurn(layer, turnAmount);
             var pose = layer.Motion is { } motion
                 ? _runtime.Poses.GetValueOrDefault(motion, NodePose.Identity)
                 : NodePose.Identity;
@@ -667,17 +734,17 @@ internal sealed class CharacterScene : IDisposable
             canvas.Scale((float)animation.Scale);
             if (layer.HeadSway && animation.SwayPivot is { } pivot)
                 canvas.RotateDegrees(headAngle, pivot.X, pivot.Y);
-            if (turnFrames.Length > 0 && turnAmount != 0 && animation.Lean is { } lean)
+            if ((layer.TurnAway.Length > 0 || layer.TurnToward.Length > 0) && turnAmount != 0 && animation.Lean is { } lean)
                 canvas.RotateDegrees(lean.Degrees * (float)turnAmount, lean.Pivot.X, lean.Pivot.Y);
             canvas.Translate(layer.OffsetX, layer.OffsetY);
             canvas.Translate(layer.PivotX + (float)pose.X, layer.PivotY + (float)pose.Y);
             canvas.RotateDegrees((float)pose.RotationDegrees);
             canvas.Scale((float)pose.ScaleX, (float)pose.ScaleY);
             canvas.Translate(-layer.PivotX, -layer.PivotY);
-            if (frame >= 0 && _pictures[turnFrames[frame]].Picture is { } turn)
-                canvas.DrawPicture(turn);
+            if (turn is not null)
+                DrawLayerPicture(canvas, layer, turn);
             else if (FindIdleExpression(layer) is { } face)
-                canvas.DrawPicture(face);
+                DrawLayerPicture(canvas, layer, face);
             else
                 DrawFaceLayer(canvas, layer, 0);
             if (layer.Id == "head" && _hornMagic is { } spell && animation.Horn is { } horn)
@@ -695,22 +762,58 @@ internal sealed class CharacterScene : IDisposable
     private double IdleHeadSway()
     {
         var time = _runtime.AnimationTime;
-        return .23 * Math.Sin(time * Math.Tau / 19.5) + .06 * Math.Sin(time * Math.Tau / 27.3);
+        return .28 * Math.Sin(time * Math.Tau / 19.5) + .07 * Math.Sin(time * Math.Tau / 27.3);
     }
 
-    private SKPicture? FindIdleExpression(AnimateWalkLayer layer)
+    private static string? SelectHeadTurn(AnimateWalkLayer layer, double amount)
     {
-        if (SpeechMouthPose is not null || _runtime.BlinkProgress.HasValue ||
-            IdleFaceExpression is not { } expression || layer.FaceFrames is not { } poses ||
+        var frames = amount < 0 ? layer.TurnAway : layer.TurnToward;
+        var index = (int)Math.Round(Math.Clamp(Math.Abs(amount), 0, 1) * frames.Length) - 1;
+        return index >= 0 ? frames[index] : null;
+    }
+
+    private string? FindIdleExpression(AnimateWalkLayer layer)
+    {
+        var casting = _hornMagicStrength > 0;
+        if (SpeechMouthPose is not null || (_runtime.BlinkProgress.HasValue && !IsSquinting) ||
+            (casting ? "cast" : IdleFaceExpression) is not { } expression || layer.FaceFrames is not { } poses ||
             !poses.TryGetValue(expression, out var frames))
             return null;
-        var frame = (int)Math.Round(Math.Clamp(IdleFaceStrength, 0, 1) * frames.Length) - 1;
-        return frame >= 0 ? _pictures[frames[frame]].Picture : null;
+        var frame = (int)Math.Round(Math.Clamp(casting ? _hornMagicStrength : IdleFaceStrength, 0, 1) * frames.Length) - 1;
+        return frame >= 0 ? frames[frame] : null;
+    }
+
+    private void DrawLayerPicture(SKCanvas canvas, AnimateWalkLayer layer, string path)
+    {
+        if (layer.Gaze is not { } gaze || !gaze.Variants.TryGetValue(path, out var variant))
+        {
+            DrawArt(path);
+            return;
+        }
+
+        var (eyes, parts) = variant;
+        var x = canvas.TotalMatrix.ScaleX < 0 ? -_gazeX : _gazeX;
+        for (var i = 0; i < eyes.Length; i++)
+        {
+            var eye = eyes[i];
+            DrawArt(parts[i]);
+            canvas.Save();
+            canvas.ClipPath(eye.Clip, SKClipOperation.Intersect, antialias: true);
+            canvas.Translate((float)(x * (i == 0 ? 2.2 : 5.2)), (float)(_gazeY * (i == 0 ? 1.6 : 3.5)));
+            DrawArt(eye.Art);
+            canvas.Restore();
+        }
+        DrawArt(parts[^1]);
+
+        void DrawArt(string art)
+        {
+            if (_pictures[art].Picture is { } picture) canvas.DrawPicture(picture);
+        }
     }
 
     private void DrawFaceLayer(SKCanvas canvas, AnimateWalkLayer layer, int frame)
     {
-        var blink = _runtime.BlinkProgress.HasValue ? layer.Blink : null;
+        var blink = _runtime.BlinkProgress.HasValue && !IsSquinting ? layer.Blink : null;
         var blinkFrame = blink?.Frames[frame];
         var mouth = SpeechMouthPose;
         if (mouth is not null && layer.Speech is { } speech && speech.Poses.TryGetValue(mouth, out var mouthPath))
@@ -732,10 +835,7 @@ internal sealed class CharacterScene : IDisposable
         DrawTransformed(blink.Small[phase], blinkFrame.Small);
         DrawTransformed(blink.Large[phase], blinkFrame.Large);
 
-        void DrawArt(string path)
-        {
-            if (_pictures[path].Picture is { } picture) canvas.DrawPicture(picture);
-        }
+        void DrawArt(string path) => DrawLayerPicture(canvas, layer, path);
 
         void DrawTransformed(string path, SKMatrix matrix)
         {
@@ -840,6 +940,7 @@ internal sealed class CharacterScene : IDisposable
         _supersampledSurface?.Dispose();
         _supersampledSurface = null;
         foreach (var picture in _pictures.Values) picture.Dispose();
+        foreach (var clip in _gazeClips) clip.Dispose();
         foreach (var sequence in _sourceAnimations.Values) sequence.Dispose();
     }
 
@@ -858,13 +959,19 @@ internal sealed class CharacterScene : IDisposable
     }
 
     private sealed record AnimateWalk(int OffsetX, int OffsetY, double Scale, double MirrorAxisX,
-        int FrameCount, AnimateWalkLayer[] Layers, HeadTurnLean? Lean, (int X, int Y)? SwayPivot, HornPlacement? Horn);
+        int FrameCount, AnimateWalkLayer[] Layers, HeadTurnLean? Lean, (int X, int Y)? SwayPivot, HornPlacement? Horn)
+    {
+        public AnimateWalkLayer? GazeLayer => Array.Find(Layers, static layer => layer.Gaze is not null);
+    }
     private sealed record HornPlacement(float X, float Y, float Angle);
     private sealed record HeadTurnLean((int X, int Y) Pivot, float Degrees);
     private sealed record AnimateWalkLayer(string Id, int Z, string? Motion, int PivotX, int PivotY,
         int OffsetX, int OffsetY, string[] Paths, IReadOnlyDictionary<string, string>? MouthFrames, WalkSpeechOverlay? Speech,
         BlinkOverlay? Blink, string[] TurnToward, string[] TurnAway, bool HeadSway,
-        IReadOnlyDictionary<string, string[]>? FaceFrames);
+        IReadOnlyDictionary<string, string[]>? FaceFrames, GazeOverlay? Gaze);
+    private sealed record GazeEye(string Art, SKPath Clip, SKRect Bounds);
+    private sealed record GazeFrame(GazeEye[] Eyes, string[] Parts);
+    private sealed record GazeOverlay(IReadOnlyDictionary<string, GazeFrame> Variants, SKPoint Origin);
     private sealed record WalkSpeechOverlay(IReadOnlyDictionary<string, string> Poses, WalkSpeechFrame[] Frames);
     private sealed record WalkSpeechFrame(string Before, string After, SKMatrix Matrix);
     private sealed record BlinkOverlay(string[] Small, string[] Large, BlinkFrame[] Frames, IReadOnlyDictionary<string, string>? Mouths);

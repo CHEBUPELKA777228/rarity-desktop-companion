@@ -25,14 +25,10 @@ public partial class CharacterWindow : Window
     private const int WmDisplayChange = 0x007E;
     private const int WmDpiChanged = 0x02E0;
     private const int WmCancelMode = 0x001F;
-    private const int WmNcMouseMove = 0x00A0;
-    private const int WmNcMouseLeave = 0x02A2;
     private const int WmNcLeftButtonDown = 0x00A1;
     private const int WmNcLeftButtonUp = 0x00A2;
     private const int WmNcLeftButtonDoubleClick = 0x00A3;
     private const int WmNcRightButtonUp = 0x00A5;
-    private const uint TmeLeave = 0x00000002;
-    private const uint TmeNonClient = 0x00000010;
     private CharacterScene? _scene;
     private BehaviorCore? _behavior;
     private SKSurface? _supersampleSurface;
@@ -42,12 +38,9 @@ public partial class CharacterWindow : Window
     private TimeSpan? _lastRenderTime;
     private TimeSpan _previousFrame;
     private TimeSpan _nextIdleHeadTurn;
-    private TimeSpan _nextIdleFace;
-    private TimeSpan _idleFaceStarted;
-    private TimeSpan _idleFaceUntil;
-    private string? _idleFace;
-    private int _idleFaceIndex;
-    private static readonly string[] IdleFaces = ["curious", "gaze-left", "happy", "gaze-right"];
+    private string? _dialogueFace;
+    private string? _displayedDialogueFace;
+    private double _dialogueFaceProgress;
     private TimeSpan? _idleHeadTurnStarted;
     private HeadTurnKey[]? _idleHeadTurn;
     private double _idleHeadTurnSpeed;
@@ -67,7 +60,6 @@ public partial class CharacterWindow : Window
     private bool _gestureWasDragged;
     private bool _mouseDown;
     private bool _ignoreNextNcButtonUp;
-    private bool _pointerInside;
     private bool _keyboardControlEnabled;
     private readonly StudioActions _studio;
     internal string CharacterRoot { get; }
@@ -96,10 +88,7 @@ public partial class CharacterWindow : Window
     private struct NativePoint { public int X; public int Y; }
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)]
-    private struct TrackMouseEventData { public uint Size; public uint Flags; public IntPtr Window; public uint HoverTime; }
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
-    [DllImport("user32.dll")] private static extern bool TrackMouseEvent(ref TrackMouseEventData eventTrack);
     [DllImport("user32.dll")] private static extern uint GetDoubleClickTime();
     [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
 
@@ -190,7 +179,6 @@ public partial class CharacterWindow : Window
             RestoreWindowPosition();
             _previousFrame = _clock.Elapsed;
             ScheduleIdleHeadTurn(_previousFrame);
-            _nextIdleFace = _previousFrame + NextDelay(14, 21);
             System.Windows.Media.CompositionTarget.Rendering += OnRendering;
             DispatchNextProposal();
             Stage.InvalidateVisual();
@@ -333,19 +321,15 @@ public partial class CharacterWindow : Window
 
     private void ReactToDialogueEmotion(string emotion)
     {
-        if (_scene is null) return;
-        var name = _scene.ExpressionNames.FirstOrDefault(x => x.Equals(emotion, StringComparison.OrdinalIgnoreCase));
-        if (name is not null) { _scene.SetExpression(name); Stage.InvalidateVisual(); return; }
-        var fallback = emotion switch
+        _dialogueFace = emotion.ToLowerInvariant() switch
         {
-            "Happy" or "Excited" or "Surprised" => "perk",
-            "Sad" or "Concerned" or "Embarrassed" => "settle",
-            "Annoyed" or "Angry" => "tilt",
-            "Thinking" => "tilt",
-            _ => ""
+            "sad" => "sad",
+            "concerned" or "embarrassed" => "worried",
+            "thinking" or "annoyed" or "angry" => "curious",
+            "happy" or "excited" or "surprised" => "happy",
+            _ => null
         };
-        if (fallback.Length > 0 && _scene.BodyClipNames.Contains(fallback))
-            QueueInteractionReaction(BehaviorChannel.Body, fallback, BehaviorPriority.Reactive, "dialogue-emotion-" + emotion.ToLowerInvariant());
+        Stage.InvalidateVisual();
     }
 
     private async Task<string> ExecuteAiToolAsync(Rarity.Core.AI.AiToolCall call, CancellationToken cancellation)
@@ -491,9 +475,12 @@ public partial class CharacterWindow : Window
         var dt = Math.Clamp((now - _previousFrame).TotalSeconds, 0, .05);
         _previousFrame = now;
         double? lookX = null; double? lookY = null;
+        Point? pointer = null;
         if (GetCursorPos(out var cursor))
         {
-            var local = PointFromScreen(new Point(cursor.X, cursor.Y));
+            var screenPoint = new Point(cursor.X, cursor.Y);
+            pointer = Stage.PointFromScreen(screenPoint);
+            var local = PointFromScreen(screenPoint);
             var dx = local.X - ActualWidth / 2;
             var dy = local.Y - ActualHeight / 2;
             const double cursorRadius = 170;
@@ -510,19 +497,34 @@ public partial class CharacterWindow : Window
             lookY = Math.Clamp((target.Y - ActualHeight / 2) / 170, -1, 1);
         }
         var promptOpen = IsQuickPromptOpen;
-        if (!promptOpen && !speaking && !casting) RunScheduledAction(now);
+        if (!promptOpen && !speaking && !casting && _idleHeadTurnStarted is null) RunScheduledAction(now);
         _scene.Update(dt, lookX, lookY);
         _scene.SpeechMouthPose = _ttsService.CurrentMouthPose;
         if (!promptOpen && !speaking && !casting) AdvanceWalk(dt, _scene);
+        var pointerWeight = 0d;
+        var gazeX = 0d;
+        var gazeY = 0d;
+        if (pointer is { } mouse && _scene.GetGazeOrigin() is { } origin)
+        {
+            var scale = Math.Min(Stage.ActualWidth / _scene.Width, Stage.ActualHeight / _scene.Height);
+            var dx = mouse.X - (Stage.ActualWidth - _scene.Width * scale) / 2 - origin.X * scale;
+            var dy = mouse.Y - (Stage.ActualHeight - _scene.Height * scale) / 2 - origin.Y * scale;
+            var distance = Math.Sqrt(dx * dx + dy * dy);
+            var proximity = Math.Clamp((170 - distance) / 55, 0, 1);
+            pointerWeight = proximity * proximity * (3 - 2 * proximity);
+            gazeX = Math.Clamp(dx / 65, -1, 1) * pointerWeight;
+            gazeY = Math.Clamp(dy / 56, -1, 1) * pointerWeight;
+        }
+        _scene.UpdatePointerGaze(dt, gazeX, gazeY);
         var canGesture = !promptOpen && !speaking && !casting && !_userDragging && !_moveLoopActive &&
             !_scene.IsWalking && !_scene.IsBodyActionActive && _chosenAction is null && _dialoguePhase == DialoguePhase.Idle;
         UpdateIdleHeadTurn(now, _scene, canGesture);
-        UpdateIdleFace(now, _scene, canGesture && _idleHeadTurnStarted is null);
+        UpdateDialogueFace(dt, _scene);
         var talk = _dialoguePhase == DialoguePhase.Speaking && !speaking &&
             !_scene.IsBodyActionActive && !_scene.IsWalking && !_userDragging && _studio.Has("Talk");
         _studio.Update(promptOpen || speaking || casting ? "Idle" : _chosenAction ?? (talk ? "Talk" : _scene.CurrentAction), dt);
         var ambientAction = _scene.TakeAmbientAction();
-        if (!promptOpen && !speaking && !casting && !_userDragging && ambientAction is { } name && !_schedules.ContainsKey(name))
+        if (!promptOpen && !speaking && !casting && !_userDragging && _idleHeadTurnStarted is null && ambientAction is { } name && !_schedules.ContainsKey(name))
         {
             var channel = _scene.BodyClipNames.Contains(name) ? BehaviorChannel.Body : BehaviorChannel.Expression;
             var proposal = new BehaviorProposal(Guid.NewGuid(), Guid.NewGuid(), [new(channel, name)],
@@ -595,34 +597,27 @@ public partial class CharacterWindow : Window
     private void ScheduleIdleHeadTurn(TimeSpan now) =>
         _nextIdleHeadTurn = now + TimeSpan.FromSeconds(30);
 
-    private void UpdateIdleFace(TimeSpan now, CharacterScene scene, bool canExpress)
+    private void UpdateDialogueFace(double dt, CharacterScene scene)
     {
-        if (!canExpress || now >= _idleFaceUntil) _idleFace = null;
-        if (canExpress && _idleFace is null && now >= _nextIdleFace)
+        if (_displayedDialogueFace != _dialogueFace)
         {
-            _idleFace = IdleFaces[_idleFaceIndex];
-            _idleFaceIndex = (_idleFaceIndex + 1) % IdleFaces.Length;
-            _idleFaceStarted = now;
-            _idleFaceUntil = now + TimeSpan.FromSeconds(1.05 + _reactionRandom.NextDouble() * .55);
-            _nextIdleFace = now + NextDelay(18, 30);
+            _dialogueFaceProgress = Math.Max(0, _dialogueFaceProgress - dt / .55);
+            if (_dialogueFaceProgress == 0) _displayedDialogueFace = _dialogueFace;
         }
-        scene.IdleFaceExpression = _idleFace;
-        var fade = _idleFace is null ? 0 : Math.Clamp(
-            Math.Min((now - _idleFaceStarted).TotalSeconds / .31, (_idleFaceUntil - now).TotalSeconds / .38), 0, 1);
-        scene.IdleFaceStrength = fade * fade * (3 - 2 * fade);
+        else if (_displayedDialogueFace is not null)
+        {
+            _dialogueFaceProgress = Math.Min(1, _dialogueFaceProgress + dt / .45);
+        }
+
+        scene.IdleFaceExpression = _displayedDialogueFace;
+        var progress = _dialogueFaceProgress;
+        scene.IdleFaceStrength = progress * progress * (3 - 2 * progress);
     }
 
     private void UpdateIdleHeadTurn(TimeSpan now, CharacterScene scene, bool canTurn)
     {
         scene.IdleHeadTurnAmount = 0;
-        if (!canTurn)
-        {
-            _idleHeadTurnStarted = null;
-            _idleHeadTurn = null;
-            return;
-        }
-
-        if (_idleHeadTurnStarted is null && now >= _nextIdleHeadTurn)
+        if (canTurn && _idleHeadTurnStarted is null && now >= _nextIdleHeadTurn)
         {
             _idleHeadTurnStarted = now;
             if (_nextHeadTurnPattern == _headTurnOrder.Length)
@@ -715,23 +710,6 @@ public partial class CharacterWindow : Window
         {
             return IntPtr.Zero;
         }
-        if (message == WmNcMouseMove)
-        {
-            var track = new TrackMouseEventData { Size = (uint)Marshal.SizeOf<TrackMouseEventData>(), Flags = TmeLeave | TmeNonClient, Window = hwnd };
-            TrackMouseEvent(ref track);
-            if (!_pointerInside)
-            {
-                _pointerInside = true;
-                if (_reactionRandom.NextDouble() < .35) QueueInteractionReaction(BehaviorChannel.Body, "perk", BehaviorPriority.Reactive, "hover-enter");
-            }
-            return IntPtr.Zero;
-        }
-        if (message == WmNcMouseLeave)
-        {
-            _pointerInside = false;
-            if (_reactionRandom.NextDouble() < .3) QueueInteractionReaction(BehaviorChannel.Body, "settle", BehaviorPriority.Reactive, "hover-leave");
-            return IntPtr.Zero;
-        }
         if (message == WmNcRightButtonUp)
         {
             handled = true;
@@ -748,6 +726,13 @@ public partial class CharacterWindow : Window
                     CustomActions.Items.Add(item);
                 }
                 ContextMenu.PlacementTarget = Stage;
+                ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.RelativePoint;
+                if (GetCursorPos(out var cursor))
+                {
+                    var point = Stage.PointFromScreen(new Point(cursor.X, cursor.Y));
+                    ContextMenu.HorizontalOffset = point.X;
+                    ContextMenu.VerticalOffset = point.Y;
+                }
                 ContextMenu.IsOpen = true;
             });
             return IntPtr.Zero;
