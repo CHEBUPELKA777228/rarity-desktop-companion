@@ -54,7 +54,12 @@ internal static class AiComputerTools
                     if (settings.ConfirmFileWrites && ThemedDialog.Show(Application.Current.MainWindow, $"Рарити хочет {(exists ? "перезаписать" : "создать")} файл:\n{path}\n\nРазрешить?", "Доступ к файлам", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                         return FileAction($"Создание/изменение отклонено — {path}", "User denied file write.");
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    await File.WriteAllTextAsync(path, content, new UTF8Encoding(false), token);
+                    if (args.TryGetProperty("create_new", out var createNew) && createNew.ValueKind == JsonValueKind.True)
+                    {
+                        await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                        await output.WriteAsync(Encoding.UTF8.GetBytes(content), token);
+                    }
+                    else await File.WriteAllTextAsync(path, content, new UTF8Encoding(false), token);
                     return FileAction($"{(exists ? "Изменён" : "Создан")} файл — {path}", exists ? "File updated." : "File created.");
                 case "delete_file":
                     if (!File.Exists(path)) return FileAction($"Не удалось удалить файл (файл не найден) — {path}", "Denied: file does not exist.");
@@ -157,13 +162,13 @@ internal static class AiComputerTools
         var escaped = Uri.EscapeDataString(query);
         foreach (var (url, parse) in new (string Url, Func<string, List<string>> Parse)[]
         {
-            ("https://html.duckduckgo.com/html/?q=" + escaped, ParseDuckDuckGo),
             ("https://search.brave.com/search?q=" + escaped, ParseBrave),
-            ("https://www.bing.com/search?format=rss&q=" + escaped, html => ParseBingFeed(html, query))
+            ("https://www.bing.com/search?format=rss&q=" + escaped, html => ParseBingFeed(html, query)),
+            ("https://html.duckduckgo.com/html/?q=" + escaped, ParseDuckDuckGo)
         })
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(6));
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
             var html = await ReadSearchPageAsync(url, timeout.Token);
             token.ThrowIfCancellationRequested();
             if (html is null) continue;
@@ -190,7 +195,8 @@ internal static class AiComputerTools
                 city = "Санкт-Петербург";
             try
             {
-                var location = await ReadSearchPageAsync("https://geocoding-api.open-meteo.com/v1/search?count=5&language=ru&name=" + Uri.EscapeDataString(city), timeout.Token);
+                var countryFilter = city.Equals("Москва", StringComparison.OrdinalIgnoreCase) ? "&countryCode=RU" : "";
+                var location = await ReadSearchPageAsync("https://geocoding-api.open-meteo.com/v1/search?count=5&language=ru&name=" + Uri.EscapeDataString(city) + countryFilter, timeout.Token);
                 if (location is null) return null;
                 using var places = JsonDocument.Parse(location);
                 if (!places.RootElement.TryGetProperty("results", out var candidates)) return null;
@@ -199,7 +205,7 @@ internal static class AiComputerTools
                     if (!string.Equals(place.GetProperty("name").GetString(), city, StringComparison.OrdinalIgnoreCase)) continue;
                     var latitude = place.GetProperty("latitude").GetDouble();
                     var longitude = place.GetProperty("longitude").GetDouble();
-                    var url = FormattableString.Invariant($"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m&timezone=auto");
+                    var url = FormattableString.Invariant($"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m&temperature_unit=celsius&timezone=auto");
                     var data = await ReadSearchPageAsync(url, timeout.Token);
                     if (data is null) return null;
                     using var forecast = JsonDocument.Parse(data);
@@ -318,7 +324,7 @@ internal static class AiComputerTools
             if (!link.Success || !title.Success ||
                 !Uri.TryCreate(origin, WebUtility.HtmlDecode(link.Groups[1].Value), out var uri) ||
                 uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0) continue;
-            var snippet = Regex.Match(block, """<div\b[^>]*\bclass="description\b[^"]*"[^>]*>(.*?)</div>""", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            var snippet = Regex.Match(block, """<div\b[^>]*\bclass="[^"]*\b(?:description|generic-snippet)\b[^"]*"[^>]*>(.*?)</div>""", RegexOptions.IgnoreCase | RegexOptions.Singleline);
             results.Add($"{results.Count + 1}. {CleanHtml(title.Groups[1].Value)}\nURL: {uri}\n{CleanHtml(snippet.Groups[1].Value)}");
             if (results.Count == 5) break;
         }

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Text.Json;
 using Rarity.Desktop.Rendering;
 using Rarity.Desktop.Services;
 
@@ -15,20 +14,8 @@ public partial class CharacterWindow
 
     private async Task<string> MoveCursorWithMagicAsync(string arguments, CancellationToken token)
     {
-        if (!AiToolRegistry.TryReadArgs(arguments, out var args))
-            return "Denied: укажи приложение на панели задач или координаты.";
-        ScreenTools.NativePoint target;
-        string? app = null;
-        if (args.TryGetProperty("taskbar_app", out var appValue))
-        {
-            app = appValue.ValueKind == JsonValueKind.String ? appValue.GetString()?.Trim() : null;
-            if (app is not { Length: > 0 and <= 80 }) return "Denied: укажи название приложения на панели задач.";
-            var button = await Task.Run(() => ScreenTools.FindTaskbarApp(app, token), token);
-            if (button is not { } found) return $"Denied: значок «{app}» на панели задач не найден.";
-            target = found;
-        }
-        else if (!ScreenTools.TryMoveTarget(arguments, out target))
-            return "Denied: x и y должны быть целыми числами от 0 до 1000.";
+        if (!ScreenTools.TryMoveTarget(arguments, out var target))
+            return "Denied: целевая точка недоступна или окно под ней изменилось.";
         if (_cursorSpell is not null) return "Denied: Rarity is already moving the cursor.";
         token.ThrowIfCancellationRequested();
 
@@ -49,6 +36,9 @@ public partial class CharacterWindow
                 await Task.Delay(25, spell.Token);
             if (ScreenTools.MouseButtonHeld || !ScreenTools.TryGetPosition(out var origin))
                 return "Denied: курсор недоступен или кнопка мыши ещё зажата.";
+
+            if (origin.X == target.X && origin.Y == target.Y)
+                return $"Курсор уже в целевой точке ({target.X}, {target.Y}).";
 
             var time = Stopwatch.StartNew();
             var dx = (double)target.X - origin.X;
@@ -89,8 +79,13 @@ public partial class CharacterWindow
                 if (elapsed >= windup + travel + release) break;
                 await Task.Delay(16, spell.Token);
             }
-            if (!reached) return "Denied: Windows ограничила перемещение курсора.";
-            return app is null ? $"Курсор перемещён в ({target.X}, {target.Y})." : $"Курсор наведён на «{app}» на панели задач.";
+            if (!ScreenTools.TryMoveTarget(arguments, out var currentTarget) || currentTarget.X != target.X || currentTarget.Y != target.Y)
+                return "Denied: окно под целью изменилось во время движения курсора.";
+            if (!ScreenTools.TryGetPosition(out var finalPosition))
+                return "Denied: не удалось проверить итоговое положение курсора.";
+            if (!reached || finalPosition.X != target.X || finalPosition.Y != target.Y)
+                return $"Denied: курсор не остался в целевой точке. Сейчас ({finalPosition.X}, {finalPosition.Y}), цель ({target.X}, {target.Y}).";
+            return $"Курсор перемещён в ({finalPosition.X}, {finalPosition.Y}).";
         }
         finally
         {

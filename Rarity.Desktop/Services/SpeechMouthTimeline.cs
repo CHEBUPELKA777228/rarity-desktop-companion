@@ -16,7 +16,7 @@ internal static class SpeechMouthTimeline
                 !TryArray(alignment, "character_start_times_seconds", out var starts) ||
                 !TryArray(alignment, "character_end_times_seconds", out var ends)) continue;
 
-            var cues = new List<MouthCue>();
+            var timedCharacters = new List<(char Character, double Start, double End)>();
             var insideTag = false;
             var count = Math.Min(characters.GetArrayLength(), Math.Min(starts.GetArrayLength(), ends.GetArrayLength()));
             for (var index = 0; index < count; index++)
@@ -24,17 +24,45 @@ internal static class SpeechMouthTimeline
                 if (characters[index].ValueKind != JsonValueKind.String ||
                     starts[index].ValueKind != JsonValueKind.Number || ends[index].ValueKind != JsonValueKind.Number ||
                     !starts[index].TryGetDouble(out var start) || !ends[index].TryGetDouble(out var end) ||
-                    !double.IsFinite(start) || !double.IsFinite(end) || start < 0 || end <= start) continue;
+                    !double.IsFinite(start) || !double.IsFinite(end) || start < 0 || end < start) continue;
 
                 var text = characters[index].GetString() ?? "";
-                string? pose = null;
-                foreach (var character in text)
+                if (text.Length == 0) continue;
+                var step = (end - start) / text.Length;
+                for (var i = 0; i < text.Length; i++)
                 {
-                    if (character == '[') insideTag = true;
-                    if (!insideTag) pose ??= ToPose(character);
-                    if (character == ']') insideTag = false;
+                    if (text[i] == '[') insideTag = true;
+                    timedCharacters.Add((insideTag ? ' ' : text[i], start + i * step, start + (i + 1) * step));
+                    if (text[i] == ']') insideTag = false;
                 }
-                cues.Add(new(start, end, pose));
+            }
+
+            var spoken = new string(timedCharacters.Select(item => item.Character).ToArray());
+            var russian = SpeechNumbers.IsRussian(spoken);
+            var cues = new List<MouthCue>();
+            for (var index = 0; index < timedCharacters.Count;)
+            {
+                var item = timedCharacters[index];
+                if (!char.IsAsciiDigit(item.Character))
+                {
+                    if (item.End > item.Start) cues.Add(new(item.Start, item.End, ToPose(item.Character)));
+                    index++;
+                    continue;
+                }
+
+                // Some alignments keep the original digits even though the audio speaks a number.
+                // Keep the provider's timing for that whole number and spread its mouth shapes within it.
+                var next = index + 1;
+                var end = item.End;
+                while (next < timedCharacters.Count && char.IsAsciiDigit(timedCharacters[next].Character) &&
+                       timedCharacters[next].Start <= end + .12)
+                {
+                    end = Math.Max(end, timedCharacters[next].End);
+                    next++;
+                }
+                var words = SpeechNumbers.Expand(spoken[index..next], russian, SpeechNumbers.IsFraction(spoken, index));
+                AddCues(cues, words, item.Start, end);
+                index = next;
             }
             if (cues.Any(cue => cue.Pose is not null)) return cues.OrderBy(cue => cue.Start).ToArray();
         }
@@ -45,8 +73,21 @@ internal static class SpeechMouthTimeline
     {
         text = Regex.Replace(text, @"\[[^\]\r\n]*\]", "").Trim();
         if (text.Length == 0 || !double.IsFinite(duration) || duration <= 0) return [];
-        var step = duration / text.Length;
-        return text.Select((character, index) => new MouthCue(index * step, (index + 1) * step, ToPose(character))).ToArray();
+        var original = text;
+        var russian = SpeechNumbers.IsRussian(original);
+        text = SpeechNumbers.Digits.Replace(original,
+            match => SpeechNumbers.Expand(match.Value, russian, SpeechNumbers.IsFraction(original, match.Index)));
+        var cues = new List<MouthCue>(text.Length);
+        AddCues(cues, text, 0, duration);
+        return cues.ToArray();
+    }
+
+    private static void AddCues(List<MouthCue> cues, string text, double start, double end)
+    {
+        if (text.Length == 0 || end <= start) return;
+        var step = (end - start) / text.Length;
+        for (var i = 0; i < text.Length; i++)
+            cues.Add(new(start + i * step, start + (i + 1) * step, ToPose(text[i])));
     }
 
     public static string? At(IReadOnlyList<MouthCue> cues, double seconds)

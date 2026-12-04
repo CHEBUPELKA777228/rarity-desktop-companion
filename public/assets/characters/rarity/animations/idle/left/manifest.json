@@ -62,6 +62,7 @@
     },
     {
       "id": "body",
+      "seated_art": "animations/idle/seated-body.svg",
       "z": 40,
       "pivot": [
         432,

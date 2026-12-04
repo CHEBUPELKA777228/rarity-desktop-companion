@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864" height="486" viewBox="0 0 864 486">
+  <g stroke="#BEC2C3" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Far foreleg, visible just beyond the chest. -->
+    <path fill="#D9DDDF" d="M480 292 Q503 289 504 315 Q499 346 515 379 Q521 389 516 392 Q509 397 486 394 L469 335 Z"/>
+    <!-- Continuous neck, chest and seated haunch silhouette. -->
+    <path fill="#ECEFF1" d="M467 231 Q485 223 509 237 Q493 253 495 271 Q503 285 498 311 Q491 336 498 361 Q503 381 510 391 Q514 397 507 399 Q495 403 466 400 L408 396 Q388 394 386 373 Q382 351 398 331 Q414 314 435 302 Q457 286 464 265 Q470 250 467 231 Z"/>
+    <!-- Near foreleg and the rounded hock folded forward against it. -->
+    <path fill="#ECEFF1" d="M470 299 Q464 327 465 346 Q468 373 481 394 Q485 400 478 401 Q463 404 442 399 L430 367"/>
+    <path fill="#ECEFF1" d="M448 353 Q449 330 431 324 Q414 317 398 331 Q382 346 387 371 Q389 379 393 382 Q387 388 390 393 Q392 396 405 396 Q423 396 440 401 Q453 404 459 401 Q466 395 459 384 Q452 373 436 373 Q424 373 415 378"/>
+  </g>
+  <g fill="#80CEEF" stroke="#55A9D6" stroke-width="0.9">
+    <path d="m408 334 4 7 -4 8 -4 -8z m-8 12 4 7 -4 8 -4 -8z m15 0 4 7 -4 8 -4 -8z"/>
+  </g>
+  <path fill="none" stroke="#59B3E1" stroke-width=".7" d="m404 341 8 0 m-4 -7v15 m-12 4h8 m-4 -7v15 m11 -8h8 m-4 -7v15"/>
+</svg>

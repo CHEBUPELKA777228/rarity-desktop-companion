@@ -272,7 +272,7 @@ public partial class DialogueWindow : Window
             }
             cancel.Token.ThrowIfCancellationRequested();
             react(DialoguePhase.Waiting);
-            await foreach (var token in DialogueClient.Reply(history, context(), toolHost, cancel.Token))
+            await foreach (var token in DialogueClient.StreamReply(history, context(), toolHost, cancel.Token))
             {
                 cancel.Token.ThrowIfCancellationRequested();
                 if (token.Length == 0) continue;

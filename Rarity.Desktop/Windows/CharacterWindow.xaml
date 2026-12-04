@@ -11,7 +11,7 @@
       <MenuItem Header="Открыть диалог" Click="OnOpenDialogue">
         <MenuItem.Icon><TextBlock Text="&#xE8BD;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/></MenuItem.Icon>
       </MenuItem>
-      <MenuItem x:Name="VoiceToggle" Header="Голосовой ввод" IsCheckable="True" Click="ToggleVoice"/>
+      <MenuItem x:Name="VoiceToggle" Header="Голосовой ввод «Джарвис» / «Рарити»" IsCheckable="True" Click="ToggleVoice"/>
       <Separator/>
       <MenuItem x:Name="CustomActions" Header="Действия Рарити">
         <MenuItem.Icon><TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/></MenuItem.Icon>
@@ -25,5 +25,5 @@
       </MenuItem>
     </ContextMenu>
   </Window.ContextMenu>
-  <skia:SKElement x:Name="Stage" Focusable="True" PaintSurface="OnPaintSurface" />
+  <skia:SKElement x:Name="Stage" Focusable="True" FocusVisualStyle="{x:Null}" PaintSurface="OnPaintSurface" />
 </Window>

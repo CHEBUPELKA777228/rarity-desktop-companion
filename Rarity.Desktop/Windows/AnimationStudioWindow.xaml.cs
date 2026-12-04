@@ -176,19 +176,20 @@ public partial class AnimationStudioWindow : Window
             }
             catch (Exception ex) when (ex is IOException or JsonException) { }
         }
-        var walkPath = GetCharacterWalkManifestPath(character.Root);
-        if (File.Exists(walkPath))
+        foreach (var (walkPath, direction) in GetCharacterWalkManifestPaths(character.Root))
         {
+            if (!File.Exists(walkPath)) continue;
             try
             {
                 using var walkDocument = JsonDocument.Parse(File.ReadAllText(walkPath));
                 var walkRoot = walkDocument.RootElement;
-                entries.Add(new ClipEntry("Walk (встроенная)", "Walk", walkPath, new ClipManifest
+                var name = direction switch { -1 => "Walk влево", 1 => "Walk вправо", _ => "Walk (встроенная)" };
+                entries.Add(new ClipEntry(name, "Walk", walkPath, new ClipManifest
                 {
                     Id = "walk", Name = "Walk", State = "Walk", Type = "LayerAnimation",
                     FramesPerSecond = walkRoot.TryGetProperty("frame_rate", out var rate) ? rate.GetDouble() : 8,
                     Loop = !walkRoot.TryGetProperty("loop", out var loop) || loop.GetBoolean()
-                }, IsBuiltInWalk: true));
+                }, IsBuiltInWalk: true, WalkDirection: direction));
             }
             catch (Exception ex) when (ex is IOException or JsonException) { }
         }
@@ -399,22 +400,32 @@ public partial class AnimationStudioWindow : Window
         _baseScene?.Dispose();
         _baseScene = null;
         LoadClipLibrary(character);
-        var walkEntry = ((IEnumerable<ClipEntry>)ClipList.ItemsSource!).First(entry => entry.IsBuiltInWalk);
+        var walkEntry = ((IEnumerable<ClipEntry>)ClipList.ItemsSource!).First(entry => entry.IsBuiltInWalk && entry.WalkDirection == 0);
         ClipList.SelectedItem = null;
         ClipList.SelectedItem = walkEntry;
     }
 
-    private static string GetCharacterWalkManifestPath(string characterRoot)
+    private static IReadOnlyList<(string Path, int Direction)> GetCharacterWalkManifestPaths(string characterRoot)
     {
         var path = Path.Combine(characterRoot, "character.json");
+        var manifests = new List<(string, int)>();
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(path));
             if (document.RootElement.TryGetProperty("animate_walk", out var property) && property.GetString() is { } relative)
-                return Path.GetFullPath(Path.Combine(characterRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+                manifests.Add((Path.GetFullPath(Path.Combine(characterRoot, relative)), 0));
+            if (document.RootElement.TryGetProperty("walk_directions", out var directions))
+            {
+                if (directions.TryGetProperty("left", out var left) && left.GetString() is { } leftPath)
+                    manifests.Add((Path.GetFullPath(Path.Combine(characterRoot, leftPath)), -1));
+                if (directions.TryGetProperty("right", out var right) && right.GetString() is { } rightPath)
+                    manifests.Add((Path.GetFullPath(Path.Combine(characterRoot, rightPath)), 1));
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
-        return Path.Combine(characterRoot, "animations", "animate_walk", "manifest.json");
+        if (manifests.Count == 0)
+            manifests.Add((Path.Combine(characterRoot, "animations", "animate_walk", "manifest.json"), 0));
+        return manifests;
     }
 
     private static string[] SortFrames(IEnumerable<string> paths) => paths
@@ -519,6 +530,11 @@ public partial class AnimationStudioWindow : Window
         if (CharacterPicker.SelectedItem is CharacterEntry character) _baseScene = CharacterScene.Load(character.Root);
         if (_baseScene is null) throw new InvalidDataException("Персонаж не загружен.");
         _baseScene.PlayBody("walk", hold: true);
+        if (entry.WalkDirection != 0)
+        {
+            _baseScene.StartManualWalk(entry.WalkDirection);
+            _baseScene.SetWalkPreviewFrameRate(entry.Manifest.FramesPerSecond);
+        }
         _baseScene.SetWalkFrame(0);
         NameBox.Text = "Walk";
         StatePicker.SelectedItem = StatePicker.Items.OfType<ComboBoxItem>().First(item => item.Content?.ToString() == "Walk");
@@ -685,7 +701,7 @@ public partial class AnimationStudioWindow : Window
 
     private void SaveBuiltInWalk(double fps)
     {
-        if (_walkManifestDocument is null || _baseScene is null || _manifestPath is null || _manifest is null) return;
+        if (_walkManifestDocument is null || _baseScene is null || _manifestPath is null || _manifest is null || _selectedClip is null) return;
         try
         {
             if (_walkLayerSelection is not null)
@@ -715,12 +731,18 @@ public partial class AnimationStudioWindow : Window
                 var characterManifest = Path.Combine(character.Root, "character.json");
                 var characterDocument = JsonNode.Parse(File.ReadAllText(characterManifest))?.AsObject()
                     ?? throw new InvalidDataException("Не удалось прочитать character.json.");
-                if (characterDocument["source_animations"] is JsonObject sources && sources["walk"] is JsonObject walkSource)
+                if (_selectedClip.WalkDirection == 0 && characterDocument["source_animations"] is JsonObject sources && sources["walk"] is JsonObject walkSource)
                     walkSource["frame_rate"] = fps;
-                File.WriteAllText(characterManifest, characterDocument.ToJsonString(JsonOptions));
+                if (_selectedClip.WalkDirection == 0)
+                    File.WriteAllText(characterManifest, characterDocument.ToJsonString(JsonOptions));
                 _baseScene.Dispose();
                 _baseScene = CharacterScene.Load(character.Root);
                 _baseScene.PlayBody("walk", hold: true);
+                if (_selectedClip.WalkDirection != 0)
+                {
+                    _baseScene.StartManualWalk(_selectedClip.WalkDirection);
+                    _baseScene.SetWalkPreviewFrameRate(fps);
+                }
                 _baseScene.SetWalkFrame((int)Playhead.Value);
                 if (_builtInWalkPaused) _baseScene.SetWalkPaused(true);
             }
@@ -991,7 +1013,7 @@ public partial class AnimationStudioWindow : Window
     {
         public override string ToString() => Name;
     }
-    private sealed record ClipEntry(string Name, string State, string ManifestPath, ClipManifest Manifest, bool IsBuiltInWalk = false)
+    private sealed record ClipEntry(string Name, string State, string ManifestPath, ClipManifest Manifest, bool IsBuiltInWalk = false, int WalkDirection = 0)
     {
         public string DisplayName => $"{Name}\n{State}";
     }

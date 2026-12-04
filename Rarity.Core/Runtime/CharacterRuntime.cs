@@ -24,7 +24,7 @@ public sealed class CharacterRuntime
     private double _nextBlink;
     private double _blinkStarted = double.NegativeInfinity;
     private readonly double _blinkDurationSeconds;
-    private readonly double _walkFrameRate;
+    private double _walkFrameRate;
     private double _nextGaze = 1.4;
     private double _gazeX;
     private double _gazeY;
@@ -46,6 +46,10 @@ public sealed class CharacterRuntime
     private bool _bodyHeld;
     private double _expressionRemaining;
     private string? _ambientAction;
+    private double _nextSquint;
+    private double _squintStarted = double.NegativeInfinity;
+    private double _squintDuration;
+    private double _squintPeak;
 
     public CharacterRuntime(IReadOnlyDictionary<string, AnimationClip> clips, IEnumerable<string> expressions,
         int? seed = null, double blinkDurationMs = 292, double walkFrameRate = 8)
@@ -75,6 +79,7 @@ public sealed class CharacterRuntime
         _nextGesture = Between(40, 90);
         _nextExpression = Between(20, 40);
         _nextWalk = Between(9, 17);
+        _nextSquint = Between(55, 100);
     }
 
     public IReadOnlyDictionary<string, NodePose> Poses => _poses;
@@ -89,9 +94,12 @@ public sealed class CharacterRuntime
     public int WalkFrame => (int)Math.Floor(WalkFramePosition);
     public double AnimationTime => _time;
     public double? BlinkProgress { get; private set; }
+    /// <summary>Rare, brief one-eye squint intensity for the idle face overlay.</summary>
+    public double AmbientSquintStrength { get; private set; }
     public bool IsBodyActionActive => _bodyClip is not null;
     public int WalkDirection => _walkDirection;
     public double WalkFrameRate => _walkFrameRate;
+    public void SetWalkPreviewFrameRate(double fps) => _walkFrameRate = Math.Clamp(fps, 1, 24);
     public void ReverseWalk() => _walkDirection *= -1;
     public void SetWalkDirection(int direction)
     {
@@ -154,11 +162,32 @@ public sealed class CharacterRuntime
         return action;
     }
 
-    public void Update(double dt, double? lookX = null, double? lookY = null, bool allowAmbientBlink = true)
+    public void Update(double dt, double? lookX = null, double? lookY = null, bool allowAmbientBlink = true, bool allowAmbientSquint = true)
     {
         dt = double.IsFinite(dt) ? Math.Clamp(dt, 0, .1) : 0;
         foreach (var key in _poses.Keys.ToArray()) _poses[key] = NodePose.Identity;
         _time += dt;
+        if (_time >= _nextSquint)
+        {
+            if (allowAmbientSquint)
+            {
+                _squintStarted = _time;
+                _squintDuration = Between(.85, 1.35);
+                _squintPeak = Between(.18, .23);
+            }
+            _nextSquint = _time + Between(55, 100);
+        }
+        var squintElapsed = _time - _squintStarted;
+        if (allowAmbientSquint && squintElapsed >= 0 && squintElapsed < _squintDuration)
+        {
+            // Ease in, hold briefly, ease out. Strength .18-.23 selects the
+            // existing shallow curious presets (frames 2-3) without closing both eyes.
+            var progress = squintElapsed / _squintDuration;
+            var envelope = Math.Min(1, Math.Min(progress / .28, (1 - progress) / .34));
+            envelope = envelope * envelope * (3 - 2 * envelope);
+            AmbientSquintStrength = _squintPeak * envelope;
+        }
+        else AmbientSquintStrength = 0;
         var pauseWalk = _walkPaused && _bodyClip == "walk";
         if (!pauseWalk && !_bodyHeld && _gestureRemaining > 0 && (_gestureRemaining -= dt) <= 0) _bodyReturning = true;
         if (_expressionRemaining > 0 && (_expressionRemaining -= dt) <= 0) _expression = "neutral";

@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Voice\listen.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Voice\wake-responses\*.mp3" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\public\assets\characters\placeholder\**\*">
       <Link>assets\characters\placeholder\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
