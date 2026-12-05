@@ -1,29 +1,29 @@
 # Rarity Desktop Companion
 
-Настольный компаньон Рарити для Windows: WPF-интерфейс, анимированный персонаж, чат с AI, управление рабочим столом, голосовой ввод и озвучка.
+A desktop companion featuring Rarity for Windows, with a WPF interface, an animated character, AI-powered chat, desktop interaction, voice input, and speech synthesis.
 
-## Быстрый запуск из исходников
+## Quick Start from Source
 
-Требуется Windows и .NET 10 SDK:
+Requirements: Windows and the .NET 10 SDK.
 
 ```powershell
 dotnet restore Rarity.sln
 dotnet run --project Rarity.Desktop/Rarity.Desktop.csproj
 ```
 
-Сборка Release:
+### Release Build
 
 ```powershell
 dotnet publish Rarity.Desktop/Rarity.Desktop.csproj -c Release -r win-x64 --self-contained false -o release/win-x64
 ```
 
-Для опубликованного приложения нужен [.NET 10 Desktop Runtime для Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Подробности первого запуска, всех настроек, голоса и рекомендации для слабых ПК — в [руководстве проекта](docs/PROJECT_GUIDE_RU.md).
+The published application requires the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0).
 
-## Состав
+For detailed instructions on the first launch, configuration options, voice setup, and recommendations for lower-end PCs, see the [Project Guide](docs/PROJECT_GUIDE_RU.md).
 
-- `Rarity.Core` — контракты AI-инструментов, маршруты перемещения, логика анимации.
-- `Rarity.Desktop` — WPF-приложение, чат, настройки, доступ к рабочему столу, голосовые модули.
-- `public/assets/characters` — персонажи и их SVG-анимации.
-- `.opencode/skills` — навыки навигации и работы с файлами, которые приложение использует при вызове инструментов.
+## Project Structure
 
-Ключи API, истории диалогов, память, модели и локальные рантаймы не входят в репозиторий. Изображения персонажей остаются в приватном исходном проекте; перед публичной публикацией отдельно проверь лицензию на эти материалы.
+- `Rarity.Core` — AI tool contracts, movement routes, and animation logic.
+- `Rarity.Desktop` — WPF application, chat, settings, desktop interaction, and voice modules.
+- `public/assets/characters` — Character assets and SVG animations.
+- `.opencode/skills` — Navigation and file-management skills used by the application when invoking tools.
