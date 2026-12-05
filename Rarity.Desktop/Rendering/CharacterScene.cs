@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using Rarity.Core.Runtime;
+using Rarity.Desktop.Animation;
 using SkiaSharp;
 using Svg.Skia;
 
@@ -23,10 +24,11 @@ internal sealed class CharacterScene : IDisposable
     private AnimateWalk? _walkRight;
     private readonly AnimateWalk? _idleLeft;
     private readonly AnimateWalk? _idleRight;
-    // Keep the clean authored idle pose consistent after either walking direction.
-    // Direction-specific walk clips remain separate; the alternate fal-left idle
-    // is not used as a fallback pose because its artwork is visibly misaligned.
-    private AnimateWalk? IdlePose => _idleRight ?? _idleLeft;
+    private bool _directionalIdle;
+    // The desktop keeps its established rest pose. The studio can explicitly
+    // select either authored direction independently of the walk cycle.
+    private AnimateWalk? IdlePose => _directionalIdle && WalkDirection > 0
+        ? _idleRight ?? _idleLeft : _idleLeft ?? _idleRight;
     private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _expressionVariants;
     private readonly Dictionary<string, string?> _defaultVariants;
     private readonly (byte[] Alpha, SKRectI Bounds) _leftMask;
@@ -40,6 +42,7 @@ internal sealed class CharacterScene : IDisposable
     private string _activeExpression;
     private double _gazeX;
     private double _gazeY;
+    private readonly StudioCharacterArt? _studioCharacter;
 
     private CharacterScene(int width, int height, List<CharacterNode> nodes,
         Dictionary<string, SKSvg> pictures, List<SKPath> gazeClips,
@@ -55,7 +58,7 @@ internal sealed class CharacterScene : IDisposable
         IReadOnlySet<string> expressions,
         IReadOnlySet<string> bodyClips,
         CharacterRuntime runtime,
-        string defaultExpression)
+        string defaultExpression, StudioCharacterArt? studioCharacter = null)
     {
         Width = width;
         Height = height;
@@ -75,20 +78,44 @@ internal sealed class CharacterScene : IDisposable
         ExpressionNames = expressions;
         BodyClipNames = bodyClips;
         _runtime = runtime;
+        _studioCharacter = studioCharacter;
+        if (studioCharacter is not null)
+        {
+            _directionalIdle = true;
+            _runtime.SetWalkDirection(-1);
+        }
         _activeExpression = defaultExpression;
         SetExpression(defaultExpression);
         _leftMask = BuildHitMask(IdlePose);
-        _rightMask = _leftMask;
+        if (studioCharacter is not null && (studioCharacter.Definition.MirrorIdle ||
+            studioCharacter.Definition.Has("idle-right") || studioCharacter.Definition.Has("head-right")))
+        {
+            _runtime.SetWalkDirection(1);
+            _rightMask = BuildHitMask(null);
+            _runtime.SetWalkDirection(-1);
+        }
+        else _rightMask = _idleRight is not null && _idleRight != IdlePose ? BuildHitMask(_idleRight) : _leftMask;
+        var body = IdlePose?.Layers.FirstOrDefault(layer => layer.Id == "body");
+        var bodyBounds = body is { Paths.Length: > 0 } ? BuildHitMask(IdlePose, body).Bounds : _leftMask.Bounds;
+        WalkArrivalAnchor = studioCharacter?.Definition.Arrival is { InCanvas: true } anchor
+            ? anchor.ToPixels(width, height) : new SKPoint(bodyBounds.MidX, bodyBounds.MidY);
     }
 
-    private (byte[] Alpha, SKRectI Bounds) BuildHitMask(AnimateWalk? idle)
+    private (byte[] Alpha, SKRectI Bounds) BuildHitMask(AnimateWalk? idle, AnimateWalkLayer? body = null)
     {
         var (width, height) = (Width, Height);
         using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using (var canvas = new SKCanvas(bitmap))
         {
             canvas.Clear(SKColors.Transparent);
-            if (idle is null) Draw(canvas, alreadySupersampled: true);
+            if (idle is not null && body is not null)
+            {
+                canvas.Translate(idle.OffsetX, idle.OffsetY);
+                canvas.Scale((float)idle.Scale);
+                canvas.Translate(body.OffsetX, body.OffsetY);
+                DrawLayerPicture(canvas, body, body.Paths[0]);
+            }
+            else if (idle is null) Draw(canvas, alreadySupersampled: true);
             else DrawIdle(canvas, idle);
             canvas.Flush();
         }
@@ -123,7 +150,7 @@ internal sealed class CharacterScene : IDisposable
         get
         {
             var right = _runtime.WalkDirection > 0;
-            if (!IsSeated) return _rightMask;
+            if (!IsSeated) return _directionalIdle && right ? _rightMask : _leftMask;
             if (!_seatedMasks.TryGetValue(right, out var mask))
                 _seatedMasks[right] = mask = BuildHitMask(IdlePose);
             return mask;
@@ -146,9 +173,105 @@ internal sealed class CharacterScene : IDisposable
     {
         _hornMagic = artwork;
         _hornMagicTime = time;
-        _hornMagicStrength = artwork is null ? 0 : strength;
+        _hornMagicStrength = artwork is null && _studioCharacter is null ? 0 : strength;
     }
     public SKRectI VisibleBounds => CurrentMask.Bounds;
+    public SKPoint WalkArrivalAnchor { get; }
+    internal SKPoint FeetAnchor => _studioCharacter?.Definition.Feet is { InCanvas: true } feet
+        ? feet.ToPixels(Width, Height) : new SKPoint(VisibleBounds.MidX, VisibleBounds.Bottom);
+    internal bool CanPreviewBlink => _studioCharacter?.CanBlink ?? true;
+    internal bool IsStudioCharacter => _studioCharacter is not null;
+    internal bool CanPreviewTalk => _studioCharacter?.CanTalk ?? true;
+    internal bool CanPreviewSquint => _studioCharacter?.CanSquint ?? true;
+    internal bool CanPreviewMagic => _studioCharacter?.HasMagic ?? false;
+    internal bool HasStudioCursorMagic => _studioCharacter?.HasCursorMagic ?? false;
+    internal IEnumerable<string> StudioEmotions => _studioCharacter?.Emotions ?? [];
+    internal bool HasStudioEmotion(string emotion) => _studioCharacter?.HasEmotion(emotion) == true;
+    internal void PreviewBlink() => _runtime.TriggerBlink();
+    internal void DrawStudioCursorMagic(SKCanvas canvas, float x, float y, double time, float strength) =>
+        _studioCharacter?.DrawCursorMagic(canvas, x, y, time, strength);
+    internal float WalkMirrorAxis => _rightMask.Bounds.MidX;
+
+    internal SKRectI MeasureDesktopViewport()
+    {
+        // Measure the artwork at half resolution once. The desktop uses one stable
+        // viewport, so switching poses won't resize or shift the character.
+        const int downsample = 2;
+        const int padding = 12;
+        using var bitmap = new SKBitmap((Width + 1) / downsample, (Height + 1) / downsample,
+            SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Scale(1f / downsample);
+        var left = Math.Min(_leftMask.Bounds.Left, _rightMask.Bounds.Left);
+        var top = Math.Min(_leftMask.Bounds.Top, _rightMask.Bounds.Top);
+        var right = Math.Max(_leftMask.Bounds.Right, _rightMask.Bounds.Right);
+        var bottom = Math.Max(_leftMask.Bounds.Bottom, _rightMask.Bounds.Bottom);
+        var direction = WalkDirection;
+        try
+        {
+            foreach (var turn in new[] { -1d, -.5, .5, 1d })
+            {
+                IdleHeadTurnAmount = turn;
+                IncludePose();
+            }
+            IdleHeadTurnAmount = 0;
+            if (CanPreviewMagic)
+            {
+                for (var frame = 0; frame < _studioCharacter!.MagicFrames; frame++)
+                {
+                    SetHornMagic(null, (frame + .25) / 12d, 1);
+                    IncludePose();
+                }
+                SetHornMagic(null, 0, 0);
+            }
+            IsSeated = true;
+            IncludePose();
+            IsSeated = false;
+            foreach (var walkDirection in new[] { -1, 1 })
+            {
+                StartManualWalk(walkDirection);
+                for (var frame = 0; frame < WalkFrameCount; frame++)
+                {
+                    SetWalkFrame(frame);
+                    IncludePose();
+                }
+            }
+        }
+        finally
+        {
+            StopManualAction();
+            _runtime.SetWalkDirection(direction);
+            IdleHeadTurnAmount = 0;
+            IsSeated = false;
+        }
+        var mirroredLeft = (int)Math.Floor(2 * WalkMirrorAxis - right);
+        var mirroredRight = (int)Math.Ceiling(2 * WalkMirrorAxis - left);
+        if (_studioCharacter is null)
+        {
+            left = Math.Min(left, mirroredLeft);
+            right = Math.Max(right, mirroredRight);
+        }
+        return new SKRectI(Math.Max(0, left - padding), Math.Max(0, top - padding),
+            Math.Min(Width, right + padding), Math.Min(Height, bottom + padding));
+
+        void IncludePose()
+        {
+            canvas.Clear(SKColors.Transparent);
+            Draw(canvas, alreadySupersampled: true);
+            canvas.Flush();
+            var pixels = bitmap.GetPixelSpan();
+            var stride = bitmap.RowBytes;
+            for (var y = 0; y < bitmap.Height; y++)
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                if (pixels[y * stride + x * 4 + 3] <= 12) continue;
+                left = Math.Min(left, x * downsample);
+                top = Math.Min(top, y * downsample);
+                right = Math.Max(right, (x + 1) * downsample);
+                bottom = Math.Max(bottom, (y + 1) * downsample);
+            }
+        }
+    }
     public IReadOnlySet<string> ExpressionNames { get; }
     public IReadOnlySet<string> BodyClipNames { get; }
     public string? TakeAmbientAction() => _runtime.TakeAmbientAction();
@@ -162,21 +285,21 @@ internal sealed class CharacterScene : IDisposable
     {
         get
         {
+            if (_studioCharacter is { } studio) return studio.CanTurn;
             var idle = IdlePose;
             if (idle is null) return false;
             var headLayers = idle.Layers.Where(layer => layer.Id is "head" or "mane_front" or "mane_front_rear").ToArray();
             var head = headLayers.FirstOrDefault(layer => layer.Id == "head");
             if (head is null || head.TurnToward.Length == 0 || head.TurnToward.Length != head.TurnAway.Length) return false;
-            // A head turn must have matching authored frames for all attached
-            // front-mane layers; otherwise the head separates from its mane.
+            // Some authored poses keep part of the mane static throughout the turn.
             return headLayers.Where(layer => layer.Id != "head").All(layer =>
-                layer.TurnToward.Length == head.TurnToward.Length &&
-                layer.TurnAway.Length == head.TurnAway.Length);
+                layer is { TurnToward.Length: 0, TurnAway.Length: 0 } ||
+                layer.TurnToward.Length == head.TurnToward.Length && layer.TurnAway.Length == head.TurnAway.Length);
         }
     }
     private double VisibleHeadTurn => _hornMagicStrength > .15 ? 0 : Math.Clamp(IdleHeadTurnAmount, -1, 1);
 
-    public int WalkFrameCount => ActiveWalk?.FrameCount ?? _walkCycleFrames;
+    public int WalkFrameCount => _studioCharacter?.WalkFrames(WalkDirection) ?? ActiveWalk?.FrameCount ?? _walkCycleFrames;
     public int WalkFrame => _runtime.WalkFrame;
     public double WalkFrameRate => _runtime.WalkFrameRate;
     public void SetWalkPreviewFrameRate(double fps) => _runtime.SetWalkPreviewFrameRate(fps);
@@ -233,6 +356,8 @@ internal sealed class CharacterScene : IDisposable
 
     public SKPoint? GetGazeOrigin()
     {
+        if (_studioCharacter is { } studio)
+            return studio.GazeOrigin(_runtime.HasWalkPose, WalkDirection, WalkFrame, VisibleHeadTurn, _runtime.AnimationTime);
         var direction = _runtime.WalkDirection;
         var directionalWalk = direction > 0 ? _walkRight : _walkLeft;
         var walking = !IsSeated && _runtime.HasWalkPose && (directionalWalk ?? _animateWalk) is not null;
@@ -266,6 +391,11 @@ internal sealed class CharacterScene : IDisposable
     public bool IsBlinking => _runtime.BlinkProgress.HasValue;
     public bool IsBodyActionActive => _runtime.IsBodyActionActive;
     public int WalkDirection => _runtime.WalkDirection;
+    internal void SetFacingDirection(int direction)
+    {
+        _directionalIdle = true;
+        _runtime.SetWalkDirection(direction);
+    }
     public void ReverseWalk() => _runtime.ReverseWalk();
     public void SetWalkPaused(bool paused) => _runtime.SetWalkPaused(paused);
 
@@ -280,8 +410,34 @@ internal sealed class CharacterScene : IDisposable
         return _hitBitmap.GetPixel((int)x, (int)y).Alpha > 16;
     }
 
-    public static CharacterScene Load(string basePath)
+    public static CharacterScene Load(string basePath) => Load(basePath, includeBothIdleDirections: false);
+
+    internal static CharacterScene LoadForStudio(string basePath) => Load(basePath, includeBothIdleDirections: true);
+
+    internal static CharacterScene CreateFromStudioArtwork(StudioCharacterDefinition definition)
     {
+        var art = new StudioCharacterArt(definition);
+        try
+        {
+            var expressions = new HashSet<string>(StringComparer.Ordinal) { "neutral" };
+            var clips = new Dictionary<string, AnimationClip>(StringComparer.Ordinal);
+            var bodyClips = new HashSet<string>();
+            if (art.CanWalk) bodyClips.Add("walk");
+            return new CharacterScene(definition.Width, definition.Height, [], new(StringComparer.OrdinalIgnoreCase), [],
+                [], null, null, null, null, null, 1, new(StringComparer.Ordinal), new(StringComparer.Ordinal),
+                expressions, bodyClips, new CharacterRuntime(clips, expressions, walkFrameRate: definition.EffectiveWalkFps), "neutral", art);
+        }
+        catch
+        {
+            art.Dispose();
+            throw;
+        }
+    }
+
+    private static CharacterScene Load(string basePath, bool includeBothIdleDirections)
+    {
+        if (File.Exists(Path.Combine(basePath, StudioCharacterDefinition.FileName)))
+            return CreateFromStudioArtwork(StudioCharacterDefinition.Read(basePath));
         using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(basePath, "character.json")));
         var root = manifest.RootElement;
         var canvas = root.GetProperty("canvas");
@@ -418,6 +574,8 @@ internal sealed class CharacterScene : IDisposable
             {
                 if (idleDirections.TryGetProperty("left", out var leftPath))
                     idleLeft = LoadAnimateWalk(basePath, leftPath.GetString()!, pictures, gazeClips);
+                if ((includeBothIdleDirections || idleLeft is null) && idleDirections.TryGetProperty("right", out var rightPath))
+                    idleRight = LoadAnimateWalk(basePath, rightPath.GetString()!, pictures, gazeClips);
             }
             return new CharacterScene(width, height, nodes, pictures, gazeClips, sourceAnimations, animateWalk, walkLeft, walkRight, idleLeft, idleRight, walkCycleFrames,
                 expressionVariants, defaultVariants, expressionNames, bodyClips, new CharacterRuntime(clips, expressionNames,
@@ -686,6 +844,13 @@ internal sealed class CharacterScene : IDisposable
 
     public void Draw(SKCanvas canvas, bool alreadySupersampled = false)
     {
+        if (_studioCharacter is { } studio)
+        {
+            studio.Draw(canvas, _runtime.HasWalkPose, WalkDirection, WalkFrame, _runtime.AnimationTime,
+                _runtime.BlinkProgress, VisibleHeadTurn, _gazeX, _gazeY, SpeechMouthPose,
+                IdleFaceExpression, IdleFaceStrength, _runtime.AmbientSquintStrength, _hornMagicTime, _hornMagicStrength);
+            return;
+        }
         canvas.Save();
         // The character always faces left in the source art. When it walks
         // right, mirror the complete assembled rig around the canvas center.
@@ -755,6 +920,14 @@ internal sealed class CharacterScene : IDisposable
             canvas.Restore();
         }
         canvas.Restore();
+    }
+
+    internal void DrawFacingDirection(SKCanvas canvas, int direction, bool alreadySupersampled)
+    {
+        var previous = WalkDirection;
+        _runtime.SetWalkDirection(direction);
+        try { Draw(canvas, alreadySupersampled); }
+        finally { _runtime.SetWalkDirection(previous); }
     }
 
     private void DrawAnimateWalk(SKCanvas canvas, AnimateWalk animation)
@@ -1085,6 +1258,7 @@ internal sealed class CharacterScene : IDisposable
 
     public void Dispose()
     {
+        _studioCharacter?.Dispose();
         _hitBitmap?.Dispose();
         _supersampledSurface?.Dispose();
         _supersampledSurface = null;

@@ -44,7 +44,17 @@ public partial class DialogueWindow : Window
         catch (Exception ex) { Rarity.Desktop.Services.ThemedDialog.Show(this.Title + "\n" + ex.Message); }
         if (conversations.Count == 0) conversations.Add(new());
         Chats.SelectedIndex = 0;
-        Closed += (_, _) => { closed = true; active?.Cancel(); };
+        UiText.Current.PropertyChanged += OnLanguageChanged;
+        Closed += (_, _) => { UiText.Current.PropertyChanged -= OnLanguageChanged; closed = true; active?.Cancel(); };
+    }
+
+    private void OnLanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(UiText.Language) || Chats.SelectedItem is not Conversation chat) return;
+        Heading.Text = chat.DisplayTitle;
+        foreach (var body in Lines.Children.OfType<RichTextBox>())
+            if (body.Tag is ChatLine line)
+                body.Document = ChatMarkdown.Render(FileActivityText.Display(line.Text));
     }
 
     private void SelectedChat(object sender, SelectionChangedEventArgs e)
@@ -53,7 +63,7 @@ public partial class DialogueWindow : Window
         editing = null;
         Input.Clear();
         Status.Text = "";
-        Heading.Text = Current.Title;
+        Heading.Text = Current.DisplayTitle;
         ShowRecentMessages();
         Controls();
         Scroll.ScrollToEnd();
@@ -84,26 +94,31 @@ public partial class DialogueWindow : Window
         bool isActivity = line.Role == "activity";
         var ghost = (Style)FindResource("GhostButton");
         var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, isUser ? 14 : isActivity ? 8 : 18, 0, 0) };
-        header.Children.Add(new TextBlock { Text = isUser ? "Вы" : isActivity ? "Файловое действие" : "Рарити", VerticalAlignment = VerticalAlignment.Center, FontSize = 12, FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource(isUser ? "TextSecondaryBrush" : isActivity ? "TextSecondaryBrush" : "AccentTextBrush"), Margin = new Thickness(2, 0, 10, 0) });
-        var copy = new Button { Content = "Копировать", Style = ghost, FontSize = 11, Padding = new Thickness(6, 2, 6, 2) };
+        var senderLabel = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)FindResource(isUser || isActivity ? "TextSecondaryBrush" : "AccentTextBrush"), Margin = new Thickness(2, 0, 10, 0) };
+        senderLabel.SetBinding(TextBlock.TextProperty, UiText.Label(isUser ? "You" : isActivity ? "FileActivity" : "Rarity"));
+        header.Children.Add(senderLabel);
+        var copy = new Button { Style = ghost, FontSize = 11, Padding = new Thickness(6, 2, 6, 2) };
+        copy.SetBinding(ContentControl.ContentProperty, UiText.Label("Copy"));
         copy.Click += (_, _) => { try { Clipboard.SetDataObject(Current.Messages[index].Text, true); } catch (Exception ex) { Status.Text = ex.Message; } };
         header.Children.Add(copy);
         if (isUser)
         {
-            var edit = new Button { Content = "Изменить", Style = ghost, FontSize = 11, Padding = new Thickness(6, 2, 6, 2) };
+            var edit = new Button { Style = ghost, FontSize = 11, Padding = new Thickness(6, 2, 6, 2) };
+            edit.SetBinding(ContentControl.ContentProperty, UiText.Label("Edit"));
             edit.Click += (_, _) =>
             {
                 if (active != null) return;
                 editing = index;
                 Input.Text = Current.Messages[index].Text;
                 Input.Focus();
-                Status.Text = "Отправьте правку для замены последующих реплик. Esc — отмена.";
+                Status.Text = UiText.L("Send the edit to replace the messages that follow. Press Esc to cancel.", "Отправьте правку для замены последующих реплик. Esc — отмена.");
             };
             header.Children.Add(edit);
         }
         // Реплика пользователя — компактная карточка, ответ Рарити — открытый текст (как в Codex / Claude Code).
-        var body = new RichTextBox { Document = ChatMarkdown.Render(line.Text), IsReadOnly = true, IsDocumentEnabled = true, BorderThickness = new Thickness(isUser || isActivity ? 1 : 0),
+        var body = new RichTextBox { Document = ChatMarkdown.Render(isUser ? line.Text : FileActivityText.Display(line.Text)), IsReadOnly = true, IsDocumentEnabled = true, BorderThickness = new Thickness(isUser || isActivity ? 1 : 0),
+            Tag = isActivity ? line : null,
             Background = isUser ? (Brush)FindResource("RaisedBrush") : isActivity ? (Brush)FindResource("SurfaceBrush") : Brushes.Transparent,
             BorderBrush = (Brush)FindResource("BorderBrushSoft"),
             Padding = isUser || isActivity ? new Thickness(10, 6, 10, 6) : new Thickness(0, 2, 0, 2),
@@ -132,13 +147,13 @@ public partial class DialogueWindow : Window
     private bool Save()
     {
         try { DialogueStore.Save(Current); return true; }
-        catch (Exception ex) { Status.Text = "Не удалось сохранить диалог. " + ex.Message; return false; }
+        catch (Exception ex) { Status.Text = UiText.L("Could not save the chat. ", "Не удалось сохранить диалог. ") + ex.Message; return false; }
     }
 
     private async Task<bool> SaveAsync(Conversation chat)
     {
         try { await DialogueStore.SaveAsync(chat); return true; }
-        catch (Exception ex) { Status.Text = "Не удалось сохранить диалог. " + ex.Message; return false; }
+        catch (Exception ex) { Status.Text = UiText.L("Could not save the chat. ", "Не удалось сохранить диалог. ") + ex.Message; return false; }
     }
 
     private void NewClick(object sender, RoutedEventArgs e)
@@ -153,11 +168,11 @@ public partial class DialogueWindow : Window
     private void RenameClick(object sender, RoutedEventArgs e)
     {
         var box = new TextBox { Text = Current.Title, MaxLength = 100, Margin = new Thickness(0, 6, 0, 16), Padding = new Thickness(9, 7, 9, 7) };
-        var ok = new Button { Content = "Сохранить", IsDefault = true, Style = (Style)FindResource("PrimaryButton"), Padding = new Thickness(16, 6, 16, 6), HorizontalAlignment = HorizontalAlignment.Right };
+        var ok = new Button { Content = UiText.L("Save", "Сохранить"), IsDefault = true, Style = (Style)FindResource("PrimaryButton"), Padding = new Thickness(16, 6, 16, 6), HorizontalAlignment = HorizontalAlignment.Right };
         var content = new StackPanel { Margin = new Thickness(20, 18, 20, 18) };
-        content.Children.Add(new TextBlock { Text = "Название диалога", Style = (Style)FindResource("LabelText") });
+        content.Children.Add(new TextBlock { Text = UiText.L("Chat name", "Название диалога"), Style = (Style)FindResource("LabelText") });
         content.Children.Add(box); content.Children.Add(ok);
-        var dialog = new Window { Owner = this, Title = "Название диалога", Width = 380, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Content = content, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = (Brush)FindResource("CanvasBrush"), Foreground = (Brush)FindResource("TextBrush") };
+        var dialog = new Window { Owner = this, Title = UiText.L("Chat name", "Название диалога"), Width = 380, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Content = content, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = (Brush)FindResource("CanvasBrush"), Foreground = (Brush)FindResource("TextBrush") };
         ok.Click += (_, _) => dialog.DialogResult = true;
         dialog.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
         if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(box.Text)) return;
@@ -169,7 +184,7 @@ public partial class DialogueWindow : Window
 
     private void DeleteClick(object sender, RoutedEventArgs e)
     {
-        if (Rarity.Desktop.Services.ThemedDialog.Show(this, "Удалить этот диалог?", Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if (Rarity.Desktop.Services.ThemedDialog.Show(this, UiText.L("Delete this chat?", "Удалить этот диалог?"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         var chat = Current;
         try { DialogueStore.Delete(chat); }
         catch (Exception ex) { Status.Text = ex.Message; return; }
@@ -180,11 +195,11 @@ public partial class DialogueWindow : Window
 
     private void ClearClick(object sender, RoutedEventArgs e)
     {
-        if (Rarity.Desktop.Services.ThemedDialog.Show(this, "Очистить историю этого диалога?", Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if (Rarity.Desktop.Services.ThemedDialog.Show(this, UiText.L("Clear this chat’s history?", "Очистить историю этого диалога?"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         Current.Messages.Clear(); Lines.Children.Clear(); Input.Clear(); editing = null;
         firstVisibleMessage = 0;
         OlderMessages.Visibility = Visibility.Collapsed;
-        if (!Current.CustomTitle) Current.Title = Heading.Text = "Новый диалог";
+        if (!Current.CustomTitle) { Current.Title = "New chat"; Heading.Text = Current.DisplayTitle; }
         Status.Text = ""; Chats.Items.Refresh(); Save(); Controls();
     }
 
@@ -211,7 +226,7 @@ public partial class DialogueWindow : Window
     {
         if (active != null || editing != null || Input.Text.Length != 0)
         {
-            Status.Text = "Голосовой запрос пропущен. Завершите текущую реплику.";
+            Status.Text = UiText.L("Voice request skipped. Finish the current reply first.", "Голосовой запрос пропущен. Завершите текущую реплику.");
             return;
         }
         Input.Text = text;
@@ -251,8 +266,10 @@ public partial class DialogueWindow : Window
         }
         if (externalText is null) { editing = null; Input.Clear(); }
         var history = chat.Messages.ToArray();
+        var voiceSettings = new AiSettingsStore().Load();
+        var plainVoice = voiceSettings.TtsEnabled && voiceSettings.TtsProvider == TtsProviderKind.CosyVoice;
         using var cancel = new CancellationTokenSource();
-        active = cancel; Controls(); Status.Text = "Рарити думает…";
+        active = cancel; Controls(); Status.Text = UiText.L("Rarity is thinking…", "Рарити думает…");
         Scroll.ScrollToEnd();
         var result = new System.Text.StringBuilder();
         RichTextBox? body = null;
@@ -265,14 +282,27 @@ public partial class DialogueWindow : Window
         {
             if (!await SaveAsync(chat)) return;
             cancel.Token.ThrowIfCancellationRequested();
-            if (explicitMemory is not null)
+            if (explicitMemory is not null || !retry && MemoryText.UserFact(text) is not null)
             {
-                try { await Task.Run(() => new MemoryStore().Add(explicitMemory)); }
-                catch (Exception ex) { Status.Text = "Не удалось сохранить память: " + ex.Message; }
+                try
+                {
+                    await Task.Run(() =>
+                    {
+                        var store = new MemoryStore();
+                        var settings = store.Settings;
+                        if (!settings.Enabled) return;
+                        if (explicitMemory is not null && MemoryText.CanUse(explicitMemory))
+                            store.Add(explicitMemory, priority: 3);
+                        else if (settings.AutoSave && MemoryText.UserFact(text) is { } fact)
+                            store.Add(fact, "Пользователь", 2);
+                    });
+                }
+                catch (Exception ex) { Status.Text = UiText.L("Could not save memory: ", "Не удалось сохранить память: ") + ex.Message; }
             }
             cancel.Token.ThrowIfCancellationRequested();
             react(DialoguePhase.Waiting);
-            await foreach (var token in DialogueClient.StreamReply(history, context(), toolHost, cancel.Token))
+            await foreach (var token in DialogueClient.StreamReply(history, context(), toolHost, cancel.Token,
+                allowOpenChat: externalText is null, conversationId: chat.Id))
             {
                 cancel.Token.ThrowIfCancellationRequested();
                 if (token.Length == 0) continue;
@@ -298,25 +328,25 @@ public partial class DialogueWindow : Window
                     draft = new System.Windows.Documents.Run();
                     body.Document.Blocks.Clear();
                     body.Document.Blocks.Add(new System.Windows.Documents.Paragraph(draft));
-                    Status.Text = "Рарити отвечает…"; react(DialoguePhase.Speaking);
+                    Status.Text = UiText.L("Rarity is replying…", "Рарити отвечает…"); react(DialoguePhase.Speaking);
                 }
                 if (paint.ElapsedMilliseconds >= 120 || result.Length == token.Length)
                 {
                     bool follow = Scroll.ScrollableHeight - Scroll.VerticalOffset < 30;
                     chat.Messages[^1] = new("assistant", result.ToString());
-                    draft!.Text = StripAudioTags(chat.Messages[^1].Text);
+                    draft!.Text = StripAudioTags(chat.Messages[^1].Text, plainVoice, draft: true);
                     if (follow) Scroll.ScrollToEnd();
                     paint.Restart();
                     await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
                 }
                 if (checkpoint.ElapsedMilliseconds >= 3000)
                 {
-                    chat.Messages[^1] = new("assistant", result.ToString());
+                    chat.Messages[^1] = new("assistant", StripAudioTags(result.ToString(), plainVoice, draft: true));
                     await SaveAsync(chat);
                     checkpoint.Restart();
                 }
             }
-            if (body == null) Status.Text = "Модель вернула пустой ответ.";
+            if (body == null) Status.Text = UiText.L("The model returned an empty reply.", "Модель вернула пустой ответ.");
             else
             {
                 var suggestions = ExtractMemorySuggestions(result.ToString());
@@ -326,49 +356,58 @@ public partial class DialogueWindow : Window
                     await Task.Run(() =>
                     {
                         var memoryStore = new MemoryStore();
-                        if (memoryStore.Settings is { Enabled: true, AutoSave: true })
-                            memoryStore.AddMany(suggestions.Facts.Select(x => (x.Text, x.Category, x.Priority)));
+                        if (!retry && memoryStore.Settings is { Enabled: true, AutoSave: true } && MemoryText.CanUse(text))
+                        {
+                            var sourceTerms = MemoryText.Terms(text).ToHashSet(StringComparer.Ordinal);
+                            memoryStore.AddMany(suggestions.Facts
+                                .Where(fact => fact.Text.Length <= 400 && MemoryText.CanUse(fact.Text) &&
+                                    MemoryText.Terms(fact.Text).Where(term => term.Length >= 4).Count(sourceTerms.Contains) >= 2)
+                                .Take(3).Select(fact => (fact.Text, fact.Category, fact.Priority)));
+                        }
                     });
                 }
                 var chosenEmotion = ExtractEmotion(result.ToString());
                 var responseText = EmotionMarker.Replace(result.ToString(), "").Trim();
                 result.Clear().Append(responseText);
                 emotion(chosenEmotion ?? "Neutral");
-                Status.Text = "Рарити говорит…";
+                Status.Text = UiText.L("Rarity is speaking…", "Рарити говорит…");
                 var speech = result.ToString();
                 var sources = speech.IndexOf("\n\nИсточники\n", StringComparison.Ordinal);
+                if (sources < 0) sources = speech.IndexOf("\n\nSources\n", StringComparison.Ordinal);
                 if (sources >= 0) speech = speech[..sources];
                 speech = System.Text.RegularExpressions.Regex.Replace(speech, @"(?m)^URL: https://[^\r\n]+\r?\n?", "").Trim();
-                chat.Messages[^1] = new("assistant", StripAudioTags(result.ToString()));
-                body.Document = ChatMarkdown.Render(chat.Messages[^1].Text);
+                chat.Messages[^1] = new("assistant", StripAudioTags(result.ToString(), plainVoice));
+                body.Document = ChatMarkdown.Render(FileActivityText.Display(chat.Messages[^1].Text));
                 responseRendered = true;
                 responseSaved = await SaveAsync(chat);
                 cancel.Token.ThrowIfCancellationRequested();
                 try
                 {
-                    showResponse(StripAudioTags(speech));
-                    await speak(speech, cancel.Token);
+                    speech = FileActivityText.Display(speech);
+                    var visibleSpeech = StripAudioTags(speech, plainVoice);
+                    showResponse(visibleSpeech);
+                    await speak(plainVoice ? visibleSpeech : speech, cancel.Token);
                     Status.Text = "";
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !cancel.IsCancellationRequested)
                 {
-                    Status.Text = "Не удалось озвучить ответ. " + ex.Message;
+                    Status.Text = UiText.L("Could not read the reply aloud. ", "Не удалось озвучить ответ. ") + ex.Message;
                 }
             }
         }
-        catch (OperationCanceledException) { Status.Text = cancel.IsCancellationRequested ? "Генерация остановлена." : "Истекло время ожидания модели."; }
-        catch (Exception ex) { Status.Text = "Не удалось получить ответ. Проверьте сервер и модель. " + ex.Message; }
+        catch (OperationCanceledException) { Status.Text = cancel.IsCancellationRequested ? UiText.L("Generation stopped.", "Генерация остановлена.") : UiText.L("The model timed out.", "Истекло время ожидания модели."); }
+        catch (Exception ex) { Status.Text = UiText.L("Could not get a reply. Check the server and model. ", "Не удалось получить ответ. Проверьте сервер и модель. ") + ex.Message; }
         finally
         {
             if (body != null)
             {
-                chat.Messages[^1] = new("assistant", StripAudioTags(result.ToString()));
+                chat.Messages[^1] = new("assistant", StripAudioTags(result.ToString(), plainVoice));
                 if (!responseRendered) body.Document = ChatMarkdown.Render(chat.Messages[^1].Text);
             }
             if (!responseSaved && body is not null) await SaveAsync(chat);
             active = null;
             Controls(); react(DialoguePhase.Idle);
-            if (!closed) Input.Focus();
+            if (!closed && IsActive && externalText is null) Input.Focus();
         }
     }
 
@@ -399,10 +438,20 @@ public partial class DialogueWindow : Window
         return matches.Count > 0 ? matches[^1].Groups[1].Value : null;
     }
 
-    private static string StripAudioTags(string text)
+    internal static string StripAudioTags(string text, bool plainVoice = false, bool draft = false)
     {
         const string tags = @"\[(?:weak|playful|angry|tired|bored|excited|menacing|clears\s+throat|sighing|laughing|humming|coughing|sniffling|sharp\s+exhale|panting|chuckling|yawning|scoffing|gasping|whispering|voice\s+breaking|singing|slowly|softly|pause|sleepy\s+drowsy\s+voice|drunken\s+voice|witch\s+voice)\]";
         var clean = System.Text.RegularExpressions.Regex.Replace(EmotionMarker.Replace(text, ""), tags, "", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        if (plainVoice)
+        {
+            const string cues = @"sighs?|laughs?|laughter|chuckles?|whispers?|gasps?|sad|happy|cheerful|surprised|calmly|warmly|gentle|dramatic|breath(?:es|ing)?|quick_breath|noise|cough|clucking|accent|hissing|vocalized-noise|lipsmack|mn|вздох\w*|вздых\w*|сме[её]тся|смех|ш[её]пот\w*|шепчет|тихо|громко|пауза|улыбается|кашляет";
+            var options = System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant;
+            clean = System.Text.RegularExpressions.Regex.Replace(clean,
+                $@"(?:\[\s*(?:{cues})\s*\](?!\()|\*\s*(?:{cues})\s*\*|\(\s*(?:{cues})\s*\)|</?(?:speak|prosody|break|emphasis|voice|phoneme|audio|strong|laughter)\b[^>\r\n]*>|<\|(?:endofprompt|endofsystem|endoftext|im_start|im_end)\|>|\[\[(?:EMOTION|MEMORY):[^\r\n]*?\]\])",
+                "", options);
+            if (draft)
+                clean = System.Text.RegularExpressions.Regex.Replace(clean, @"(?:\[{1,2}[^\]\r\n]{0,100}\]?|</?\w[^>\r\n]{0,99})\z", "");
+        }
         clean = System.Text.RegularExpressions.Regex.Replace(clean, @"[ \t]{2,}", " ");
         return clean.Trim();
     }

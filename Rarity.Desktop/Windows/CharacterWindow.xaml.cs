@@ -30,6 +30,10 @@ public partial class CharacterWindow : Window
     private const int WmNcLeftButtonDoubleClick = 0x00A3;
     private const int WmNcRightButtonUp = 0x00A5;
     private CharacterScene? _scene;
+    private SKRectI _viewport;
+    private Vector _legacyViewportOffset;
+    private double _baseViewportScale;
+    private int? _pendingCharacterSize;
     private BehaviorCore? _behavior;
     private SKSurface? _supersampleSurface;
     private int _supersampleWidth;
@@ -42,19 +46,11 @@ public partial class CharacterWindow : Window
     private string? _displayedDialogueFace;
     private double _dialogueFaceProgress;
     private TimeSpan? _idleHeadTurnStarted;
-    private HeadTurnKey[]? _idleHeadTurn;
+    private int _idleHeadTurn;
     private double _idleHeadTurnSpeed;
     private int _idleHeadTurnDirection;
-    private readonly int[] _headTurnOrder = [1, 2, 3, 0];
+    private readonly int[] _headTurnOrder = [IdleHeadMotion.LookAround, 1, 2, 0];
     private int _nextHeadTurnPattern;
-    private readonly record struct HeadTurnKey(double Time, double Amount);
-    private static readonly HeadTurnKey[][] IdleHeadTurns =
-    [
-        [new(0, 0), new(.38, .38), new(.53, .38), new(1.02, 0)],
-        [new(0, 0), new(.48, .72), new(.76, .72), new(1.36, 0)],
-        [new(0, 0), new(.58, 1), new(.96, 1), new(1.64, 0)],
-        [new(0, 0), new(.58, .91), new(1.17, .91), new(2.16, -1), new(2.87, -1), new(3.57, 0)]
-    ];
     private bool _userDragging;
     private bool _moveLoopActive;
     private bool _gestureWasDragged;
@@ -72,6 +68,8 @@ public partial class CharacterWindow : Window
     private Vector _walkHeading;
     private Vector _walkRemainder;
     private Point? _aiWalkDestination;
+    private readonly Queue<WalkLeg> _aiWalkRoute = new();
+    private ScreenRect? _aiWalkBounds;
     private double _walkSpeedMultiplier = 1;
     private bool _manualWalkActive;
     private bool _aiWalkActive;
@@ -101,7 +99,8 @@ public partial class CharacterWindow : Window
         CharacterRoot = root;
         _studio = new StudioActions(Path.GetFileName(root));
         InitializeComponent();
-        Loaded += (_, _) => { if (File.Exists(VoicePreference) || Environment.GetCommandLineArgs().Contains("--voice")) EnableVoice(); };
+        DisplayPreferences.Changed += OnDisplayPreferencesChanged;
+        Loaded += (_, _) => { if (Application.Current.MainWindow == this) EnableConfiguredVoice(); };
         Loaded += (_, _) => StartInitiativeMonitor();
         Closed += (_, _) => StopInitiativeMonitor();
         Loaded += (_, _) => _loading ??= LoadSceneAsync();
@@ -111,17 +110,43 @@ public partial class CharacterWindow : Window
         {
             if (PresentationSource.FromVisual(this) is HwndSource source) source.AddHook(WindowProc);
         };
-        PreviewKeyDown += (_, args) =>
-        {
-            if (args.Key == Key.A && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
-            {
-                args.Handled = true;
-                MotionStudio.Open();
-                return;
-            }
-            UpdateArrowWalk(args);
-        };
+        PreviewKeyDown += (_, args) => UpdateArrowWalk(args);
         PreviewKeyUp += (_, args) => UpdateArrowWalk(args);
+    }
+
+    internal string CompanionName => Path.GetFileName(CharacterRoot).Equals("rarity", StringComparison.OrdinalIgnoreCase)
+        ? UiText.L("Rarity", "Рарити") : Path.GetFileName(CharacterRoot);
+
+    internal void EnableConfiguredVoice()
+    {
+        if (File.Exists(VoicePreference) || Environment.GetCommandLineArgs().Contains("--voice")) EnableVoice();
+    }
+
+    internal async Task ReloadStudioCharacterAsync()
+    {
+        var loaded = await Task.Run(() =>
+        {
+            var scene = CharacterScene.Load(CharacterRoot);
+            try { return (Scene: scene, Viewport: scene.MeasureDesktopViewport()); }
+            catch { scene.Dispose(); throw; }
+        });
+        if (!IsLoaded)
+        {
+            loaded.Scene.Dispose();
+            return;
+        }
+        StopAiWalkTo();
+        _chosenAction = null;
+        _scheduledEnd = null;
+        var previous = _scene;
+        _scene = loaded.Scene;
+        _viewport = loaded.Viewport;
+        _behavior?.SetAvailable(new BehaviorCapabilities(_scene.BodyClipNames, _scene.ExpressionNames), _clock.Elapsed);
+        FitWindowToViewport();
+        EnsureWindowVisible();
+        Stage.InvalidateVisual();
+        _cursorSpell?.Cancel();
+        previous?.Dispose();
     }
 
     private void UpdateArrowWalk(KeyEventArgs args)
@@ -155,7 +180,7 @@ public partial class CharacterWindow : Window
     {
         Show();
         await (_loading ??= LoadSceneAsync());
-        if (_scene == null) throw new InvalidOperationException("Не удалось загрузить персонажа.");
+        if (_scene == null) throw new InvalidOperationException(UiText.L("Could not load the character.", "Не удалось загрузить персонажа."));
         _scene.ClearBodyAction();
         _manualWalkActive = false;
         _aiWalkDestination = null;
@@ -175,8 +200,15 @@ public partial class CharacterWindow : Window
         try
         {
             var assets = CharacterRoot;
-            _scene = await Task.Run(() => CharacterScene.Load(assets));
-            foreach (var action in MotionStudio.States.Concat(_scene.BodyClipNames).Distinct(StringComparer.OrdinalIgnoreCase))
+            (_scene, _viewport) = await Task.Run(() =>
+            {
+                var scene = CharacterScene.Load(assets);
+                try { return (scene, scene.MeasureDesktopViewport()); }
+                catch { scene.Dispose(); throw; }
+            });
+            FitWindowToViewport();
+            StudioCharacterScale.Saved += OnCharacterSizeSaved;
+            foreach (var action in CharacterMotionStates.All.Concat(_scene.BodyClipNames).Distinct(StringComparer.OrdinalIgnoreCase))
                 ReloadSchedule(Path.GetFileName(CharacterRoot), action);
             StudioAnimation.Saved += ReloadSchedule;
             _behavior = new BehaviorCore();
@@ -191,7 +223,7 @@ public partial class CharacterWindow : Window
         }
         catch (Exception ex)
         {
-            Rarity.Desktop.Services.ThemedDialog.Show(this, $"Не удалось загрузить ресурсы персонажа:\n{ex.Message}", "Rarity", MessageBoxButton.OK, MessageBoxImage.Error);
+            Rarity.Desktop.Services.ThemedDialog.Show(this, UiText.F($"Не удалось загрузить ресурсы персонажа:\n{ex.Message}", "Could not load the character assets:\n{0}"), "Rarity", MessageBoxButton.OK, MessageBoxImage.Error);
             Close();
         }
     }
@@ -228,6 +260,7 @@ public partial class CharacterWindow : Window
     private DialogueWindow? _dialogue;
     private QuickPromptWindow? _quickPrompt;
     private bool IsQuickPromptOpen => _quickPrompt is { IsVisible: true };
+    private bool _quickPromptReplyActive;
     private ResponseBubbleWindow? _responseBubble;
     private DialoguePhase _dialoguePhase;
 
@@ -250,18 +283,7 @@ public partial class CharacterWindow : Window
                 _dialoguePhase = phase;
                 if (phase == DialoguePhase.Waiting)
                     QueueInteractionReaction(BehaviorChannel.Body, "perk", BehaviorPriority.Reactive, "dialogue-start");
-            }, CaptureAiState, ExecuteAiToolAsync, SpeakAiTextAsync, _ttsService.Cancel, ReactToDialogueEmotion, text =>
-            {
-                if (!new AiSettingsStore().Load().ShowSpeechBubble || string.IsNullOrWhiteSpace(text)) return;
-                _responseBubble?.Close();
-                var bubble = new ResponseBubbleWindow(this, text);
-                _responseBubble = bubble;
-                bubble.Closed += (_, _) =>
-                {
-                    if (ReferenceEquals(_responseBubble, bubble)) _responseBubble = null;
-                };
-                bubble.Show();
-            });
+            }, CaptureAiState, ExecuteAiToolAsync, SpeakAiTextAsync, _ttsService.Cancel, ReactToDialogueEmotion, ShowReplyBubble);
             _dialogue.Closing += (_, args) =>
             {
                 if (_dialogue == null) return;
@@ -272,13 +294,29 @@ public partial class CharacterWindow : Window
         }
     }
 
+    internal void ShowReplyBubble(string text)
+    {
+        if (!DisplayPreferences.Current.ShowReplyBubble || string.IsNullOrWhiteSpace(text)) return;
+        _responseBubble?.Close();
+        var bubble = new ResponseBubbleWindow(this, text);
+        _responseBubble = bubble;
+        bubble.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_responseBubble, bubble)) _responseBubble = null;
+        };
+        bubble.Show();
+    }
+
+    private void OnDisplayPreferencesChanged()
+    {
+        if (!DisplayPreferences.Current.ShowReplyBubble) _responseBubble?.Close();
+    }
+
     private bool ShowQuickPrompt()
     {
         if (!new AiSettingsStore().Load().QuickPromptEnabled) return false;
         if (_quickPrompt is { IsVisible: true }) { _quickPrompt.Activate(); _quickPrompt.FocusInput(); return true; }
-        _scene?.StopManualAction();
-        _manualWalkActive = _aiWalkActive = false;
-        _aiWalkUntil = null;
+        StopAiWalkTo();
         _chosenAction = null;
         _scheduledEnd = null;
         _velocity = _walkRemainder = default;
@@ -292,10 +330,15 @@ public partial class CharacterWindow : Window
         return true;
     }
 
-    private Task SendQuickPromptAsync(string text)
+    private async Task SendQuickPromptAsync(string text)
     {
-        EnsureDialogue();
-        return _dialogue!.SubmitPromptAsync(text);
+        _quickPromptReplyActive = true;
+        try
+        {
+            EnsureDialogue();
+            await _dialogue!.SubmitPromptAsync(text);
+        }
+        finally { _quickPromptReplyActive = false; }
     }
 
     internal System.Windows.Rect GetCharacterVisualBoundsOnScreen()
@@ -303,9 +346,7 @@ public partial class CharacterWindow : Window
         if (_scene is null || Stage.ActualWidth <= 0 || Stage.ActualHeight <= 0)
             return new System.Windows.Rect(Left, Top, ActualWidth, ActualHeight);
 
-        var scale = Math.Min(Stage.ActualWidth / _scene.Width, Stage.ActualHeight / _scene.Height);
-        var offsetX = (Stage.ActualWidth - _scene.Width * scale) / 2;
-        var offsetY = (Stage.ActualHeight - _scene.Height * scale) / 2;
+        var (scale, offsetX, offsetY) = SceneTransform(Stage.ActualWidth, Stage.ActualHeight);
         var bounds = _scene.VisibleBounds;
         return new System.Windows.Rect(
             Left + offsetX + bounds.Left * scale,
@@ -327,6 +368,7 @@ public partial class CharacterWindow : Window
             "sad" => "sad",
             "concerned" or "embarrassed" => "worried",
             "thinking" or "annoyed" or "angry" => "curious",
+            "surprised" when _scene?.HasStudioEmotion("surprised") == true => "surprised",
             "happy" or "excited" or "surprised" => "happy",
             _ => null
         };
@@ -336,17 +378,26 @@ public partial class CharacterWindow : Window
     private async Task<string> ExecuteAiToolAsync(Rarity.Core.AI.AiToolCall call, CancellationToken cancellation)
     {
         var settings = new AiSettingsStore().Load();
-        if (AiComputerTools.IsWebFetch(call) && AiToolRegistry.Get(settings).Any(t => t.Name == call.Name))
+        if (!AiToolRegistry.Get(settings, forDirectCommands: true).Any(t => t.Name == call.Name))
+            return "Denied: this tool is disabled in AI settings.";
+        if (call.Name == "skill" || AiComputerTools.IsWebFetch(call) || AiComputerTools.IsFileTool(call))
             return await AiComputerTools.ExecuteAsync(call, settings, cancellation);
-        var operation = Dispatcher.InvokeAsync(() => ExecuteAiTool(call, cancellation), DispatcherPriority.Normal, cancellation);
+        if (DesktopControlTools.IsTool(call.Name))
+        {
+            bool Confirm(string title, string message) => Dispatcher.CheckAccess()
+                ? ThemedDialog.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes
+                : Dispatcher.Invoke(() => ThemedDialog.Show(this, message, title, MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning) == MessageBoxResult.Yes);
+            return await Task.Run(() => DesktopControlTools.Execute(call, settings, Confirm, cancellation), cancellation);
+        }
+        var operation = Dispatcher.InvokeAsync(() => ExecuteCharacterToolAsync(call, settings, cancellation),
+            DispatcherPriority.Normal, cancellation);
         return await await operation.Task;
     }
 
-    private async Task<string> ExecuteAiTool(Rarity.Core.AI.AiToolCall call, CancellationToken cancellation)
+    private async Task<string> ExecuteCharacterToolAsync(Rarity.Core.AI.AiToolCall call,
+        Rarity.Core.AI.AiSettings settings, CancellationToken cancellation)
     {
-        var settings = new AiSettingsStore().Load();
-        bool safe = AiToolRegistry.Get(settings).Any(t => t.Name == call.Name);
-        if (!safe) return "Denied: this tool is disabled in AI settings.";
         switch (call.Name)
         {
             case "capture_screen":
@@ -354,7 +405,9 @@ public partial class CharacterWindow : Window
                     captureArgs.TryGetProperty("screen", out var screenValue) &&
                     screenValue.ValueKind == System.Text.Json.JsonValueKind.Number &&
                     screenValue.TryGetInt32(out var index) && index is >= 1 and <= 16 ? index : 1;
-                return await Task.Run(() => ScreenTools.Capture(cancellation, monitor), cancellation);
+                var detailed = captureArgs.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                    captureArgs.TryGetProperty("detailed", out var detail) && detail.ValueKind == System.Text.Json.JsonValueKind.True;
+                return await Task.Run(() => ScreenTools.Capture(cancellation, monitor, detailed), cancellation);
             case "move_cursor":
                 cancellation.ThrowIfCancellationRequested();
                 return await MoveCursorWithMagicAsync(call.ArgumentsJson, cancellation);
@@ -388,42 +441,96 @@ public partial class CharacterWindow : Window
             case "walk_to":
                 if (_scene?.IsSeated == true) return "Denied: Rarity is seated.";
                 if (IsQuickPromptOpen) return "Denied: the quick prompt is open.";
-                if (_ttsService.IsSpeaking) return "Denied: Rarity is speaking and stays in place during audio playback.";
                 if (IsCastingCursorSpell) return "Denied: Rarity is casting a spell.";
-                if (_scene is null || _userDragging || _manualWalkActive || _moveLoopActive) return "Denied: movement is currently blocked.";
-                if (!TryReadWalkDestination(call.ArgumentsJson, out var destination))
-                    return "Denied: provide x and y as screen percentages from 0 to 1000.";
-                return StartAiWalkTo(destination);
+                if (_scene is null || _userDragging || (_manualWalkActive && !_aiWalkActive) || _moveLoopActive) return "Denied: movement is currently blocked.";
+                return StartAiWalkTo(call.ArgumentsJson);
             case "stop_movement":
                 if (!_aiWalkActive) return "No AI-requested movement is active.";
-                _scene?.StopManualAction(); _manualWalkActive = _aiWalkActive = false; _aiWalkUntil = null; _aiWalkDestination = null; _walkSpeedMultiplier = 1; _velocity = _walkRemainder = default;
-                return "AI-requested movement stopped.";
-            case "list_files": case "read_text_file": case "write_text_file": case "delete_file":
-                return await AiComputerTools.ExecuteAsync(call, settings, cancellation);
+                StopAiWalkTo();
+                return UiText.L("Stopped.", "Остановилась.");
             default:
-                if (DesktopControlTools.IsTool(call.Name))
-                    return DesktopControlTools.Execute(call, settings, (title, message) => ThemedDialog.Show(this,
-                        message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes, cancellation);
-                return "Denied: unknown tool.";
+                return "Denied: unknown character tool.";
         }
     }
 
-    private void OnOpenAnimationStudio(object sender, RoutedEventArgs e) => MotionStudio.Open();
-
-    private bool TryReadWalkDestination(string arguments, out Point destination)
+    private string StartAiWalkTo(string arguments)
     {
-        destination = default;
-        if (!AiToolRegistry.TryReadArgs(arguments, out var args) ||
-            !ReadScreenFraction(args, "x", out var x) || !ReadScreenFraction(args, "y", out var y)) return false;
+        if (_scene is null || !AiToolRegistry.TryReadArgs(arguments, out var args))
+            return UiText.L("Denied: could not read the destination.", "Denied: не удалось прочитать точку назначения.");
         var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero) return false;
-        var monitor = DesktopScreens.GetCurrentMonitorBounds(hwnd);
+        var origin = DesktopScreens.GetCurrentMonitorBounds(hwnd);
         var window = DesktopScreens.GetWindowBounds(hwnd);
-        if (monitor.IsEmpty || window.IsEmpty) return false;
-        var desiredX = monitor.Left + (int)Math.Round((monitor.Width - 1) * x / 1000d);
-        var desiredY = monitor.Top + (int)Math.Round((monitor.Height - 1) * y / 1000d);
-        var bounded = monitor.ClampWindow(desiredX - window.Width / 2, desiredY - window.Height / 2, window.Width, window.Height);
-        destination = new Point(bounded.Left + window.Width / 2d, bounded.Top + window.Height / 2d);
+        var displays = DesktopScreens.GetMonitorAreas().Select(display => display.Bounds).ToArray();
+        var monitor = origin;
+        int x;
+        int y;
+        if (args.TryGetProperty("pixel_x", out _) || args.TryGetProperty("screen", out _))
+        {
+            if (!ScreenTools.TryPointerPoint(args, out var point))
+                return UiText.L("Denied: the destination is outside the connected displays.", "Denied: точка находится за пределами подключённых экранов.");
+            x = point.X;
+            y = point.Y;
+            monitor = displays.FirstOrDefault(display => DesktopGrounding.Contains(display, x, y));
+            if (monitor.IsEmpty) return UiText.L("Denied: could not identify the target monitor.", "Denied: не удалось определить монитор цели.");
+        }
+        else
+        {
+            if (!ReadScreenFraction(args, "x", out var fx) || !ReadScreenFraction(args, "y", out var fy))
+                return UiText.L("Denied: specify coordinates or a part of the screen.", "Denied: укажи координаты или часть экрана.");
+            x = origin.Left + (int)Math.Round((origin.Width - 1) * fx / 1000d);
+            y = origin.Top + (int)Math.Round((origin.Height - 1) * fy / 1000d);
+        }
+        // The route moves the canvas center so the torso in the finished pose lands on the target.
+        var anchor = _scene.WalkArrivalAnchor;
+        var (artScale, artLeft, artTop) = SceneTransform(window.Width, window.Height);
+        var offsetX = (int)Math.Round(artLeft + anchor.X * artScale - window.Width / 2);
+        var offsetY = (int)Math.Round(artTop + anchor.Y * artScale - window.Height / 2);
+        var route = ScreenWalkRoute.Plan(displays, origin, monitor, x - offsetX, y - offsetY, window.Width, window.Height);
+        if (route is null) return UiText.L("Denied: there is no walkable route between the monitors.", "Denied: между мониторами нет прохода, по которому Рарити может пройти.");
+
+        var center = new Point(window.Left + window.Width / 2, window.Top + window.Height / 2);
+        var final = route[^1];
+        var scale = DesktopScreens.GetDpiScale(hwnd);
+        if (route.Count == 1 && new Point(final.X, final.Y) == center)
+        {
+            if (_aiWalkActive) StopAiWalkTo();
+            return UiText.L("I’m already there.", "Я уже в этой точке.");
+        }
+
+        _aiWalkRoute.Clear();
+        foreach (var leg in route) _aiWalkRoute.Enqueue(leg);
+        AdvanceAiWalkLeg();
+        var heading = new Point(route[0].X, route[0].Y) - center;
+        if (heading.LengthSquared > 0) heading.Normalize();
+        _scene.StartManualWalk(heading.X < 0 ? -1 : heading.X > 0 ? 1 : _scene.WalkDirection);
+        _manualWalkActive = _aiWalkActive = true;
+        _walkHeading = heading;
+        _walkSpeedMultiplier = 1;
+        _velocity = _walkRemainder = default;
+        var distance = 0d;
+        foreach (var leg in route)
+        {
+            var point = new Point(leg.X, leg.Y);
+            distance += (point - center).Length;
+            center = point;
+        }
+        _aiWalkUntil = _clock.Elapsed + TimeSpan.FromSeconds(Math.Clamp(distance / (70 * scale) + 10, 5, 180));
+        _scheduledEnd = null;
+        _chosenAction = null;
+        return AiToolRegistry.ReadTargetLabel(args) switch
+        {
+            null => UiText.L("I’m walking to the requested point.", "Иду к указанному месту."),
+            "центр экрана" => UiText.L("I’m walking to the center of the screen.", "Иду к центру экрана."),
+            var label => args.TryGetProperty("target_is_window", out var named) && named.ValueKind == System.Text.Json.JsonValueKind.True
+                ? UiText.F($"Иду к окну «{label}».", "I’m walking to the “{0}” window.") : UiText.F($"Иду к «{label}».", "I’m walking to “{0}.”"),
+        };
+    }
+
+    private bool AdvanceAiWalkLeg()
+    {
+        if (!_aiWalkRoute.TryDequeue(out var leg)) return false;
+        _aiWalkDestination = new Point(leg.X, leg.Y);
+        _aiWalkBounds = leg.Bounds;
         return true;
     }
 
@@ -434,34 +541,9 @@ public partial class CharacterWindow : Window
             value.TryGetInt32(out fraction) && fraction is >= 0 and <= 1000;
     }
 
-    private string StartAiWalkTo(Point destination)
-    {
-        if (_scene is null) return "Denied: Rarity is not ready to move.";
-        var hwnd = new WindowInteropHelper(this).Handle;
-        var bounds = DesktopScreens.GetWindowBounds(hwnd);
-        var dx = destination.X - (bounds.Left + bounds.Width / 2d);
-        var dy = destination.Y - (bounds.Top + bounds.Height / 2d);
-        var distance = Math.Sqrt(dx * dx + dy * dy);
-        var scale = DesktopScreens.GetDpiScale(hwnd);
-        if (distance <= 14 * scale) return "Rarity is already at that point.";
-        var heading = new Vector(dx, dy);
-        heading.Normalize();
-        _scene.StartManualWalk(dx < 0 ? -1 : dx > 0 ? 1 : _scene.WalkDirection);
-        _manualWalkActive = _aiWalkActive = true;
-        _aiWalkDestination = destination;
-        _walkHeading = heading;
-        _walkSpeedMultiplier = 1;
-        _velocity = _walkRemainder = default;
-        var duration = Math.Clamp(distance / (70 * scale) + 5, 4, 90);
-        _aiWalkUntil = _clock.Elapsed + TimeSpan.FromSeconds(duration);
-        _scheduledEnd = null;
-        _chosenAction = null;
-        return $"Rarity is walking toward screen point ({destination.X:0}, {destination.Y:0}); she will stop at the point or at the monitor edge.";
-    }
-
     private void DispatchNextProposal()
     {
-        if (_behavior is null || _scene is null || _userDragging || _moveLoopActive || _scene.IsSeated || IsQuickPromptOpen || _ttsService.IsSpeaking || IsCastingCursorSpell) return;
+        if (_behavior is null || _scene is null || _userDragging || _moveLoopActive || _manualWalkActive || _scene.IsSeated || IsQuickPromptOpen || _ttsService.IsSpeaking || IsCastingCursorSpell) return;
         if (!_scene.IsBodyActionActive) _activeBodyPriority = null;
         var selection = _behavior.SelectNext(_clock.Elapsed, bodyChannelAvailable: !_scene.IsBodyActionActive,
             activeBodyPriority: _activeBodyPriority, activeBodyInterruptible: _activeBodyInterruptible);
@@ -522,9 +604,7 @@ public partial class CharacterWindow : Window
 
     private void OnRendering(object? sender, EventArgs e)
     {
-        if (e is not System.Windows.Media.RenderingEventArgs frame || frame.RenderingTime == _lastRenderTime) return;
-        if (_dialoguePhase == DialoguePhase.Waiting && !_userDragging && !_manualWalkActive && !IsCastingCursorSpell &&
-            _lastRenderTime is { } previous && (frame.RenderingTime - previous).TotalMilliseconds < 31) return;
+        if (!IsVisible || e is not System.Windows.Media.RenderingEventArgs frame || frame.RenderingTime == _lastRenderTime) return;
         _lastRenderTime = frame.RenderingTime;
         TickFrame();
     }
@@ -532,21 +612,25 @@ public partial class CharacterWindow : Window
     private void TickFrame()
     {
         if (_scene is null || _behavior is null) return;
+        if (_pendingCharacterSize is { } size && !_moveLoopActive && !_userDragging && !_scene.IsWalking &&
+            !_aiWalkActive && !IsCastingCursorSpell)
+        {
+            _pendingCharacterSize = null;
+            ResizeCharacter(size);
+        }
         var now = _clock.Elapsed;
         var speaking = _ttsService.IsSpeaking;
         var casting = IsCastingCursorSpell;
-        var stopWalking = (speaking || casting) && (_scene.CurrentAction == "walk" || _manualWalkActive || _aiWalkActive);
-        if (stopWalking || (_aiWalkUntil is { } stopAt && now >= stopAt))
-        {
-            _scene.StopManualAction();
-            _manualWalkActive = _aiWalkActive = false;
-            _aiWalkUntil = null;
-            _aiWalkDestination = null;
-            _walkSpeedMultiplier = 1;
-            _walkHeading = default;
-            _velocity = _walkRemainder = default;
-        }
-        var dt = Math.Clamp((now - _previousFrame).TotalSeconds, 0, .05);
+        var explicitWalk = _aiWalkActive && _aiWalkDestination is not null;
+        var paused = speaking || casting;
+        var elapsed = now - _previousFrame;
+        if (explicitWalk && casting && _aiWalkUntil is { } deadline)
+            _aiWalkUntil = deadline + elapsed;
+        if ((paused && !explicitWalk && (_scene.CurrentAction == "walk" || _manualWalkActive || _aiWalkActive)) ||
+            (_aiWalkUntil is { } stopAt && now >= stopAt))
+            StopAiWalkTo();
+        var dt = Math.Clamp(elapsed.TotalSeconds, 0, .05);
+        if (explicitWalk) _scene.SetWalkPaused(casting || _userDragging || _moveLoopActive);
         _previousFrame = now;
         double? lookX = null; double? lookY = null;
         Point? pointer = null;
@@ -574,7 +658,7 @@ public partial class CharacterWindow : Window
         if (!_scene.IsSeated && !promptOpen && !speaking && !casting && _idleHeadTurnStarted is null) RunScheduledAction(now);
         _scene.Update(dt, lookX, lookY);
         _scene.SpeechMouthPose = _ttsService.CurrentMouthPose;
-        if (!_scene.IsSeated && !promptOpen && !speaking && !casting) AdvanceWalk(dt, _scene);
+        if (!_scene.IsSeated && !promptOpen && !casting && (!speaking || explicitWalk)) AdvanceWalk(dt, _scene);
         var canGesture = !promptOpen && !speaking && !casting && !_userDragging && !_moveLoopActive &&
             !_scene.IsWalking && !_scene.IsBodyActionActive && _chosenAction is null && _dialoguePhase == DialoguePhase.Idle;
         UpdateIdleHeadTurn(now, _scene, canGesture);
@@ -584,9 +668,9 @@ public partial class CharacterWindow : Window
         var gazeY = 0d;
         if (pointer is { } mouse && _scene.GetGazeOrigin() is { } origin)
         {
-            var scale = Math.Min(Stage.ActualWidth / _scene.Width, Stage.ActualHeight / _scene.Height);
-            var dx = mouse.X - (Stage.ActualWidth - _scene.Width * scale) / 2 - origin.X * scale;
-            var dy = mouse.Y - (Stage.ActualHeight - _scene.Height * scale) / 2 - origin.Y * scale;
+            var (scale, left, top) = SceneTransform(Stage.ActualWidth, Stage.ActualHeight);
+            var dx = mouse.X - left - origin.X * scale;
+            var dy = mouse.Y - top - origin.Y * scale;
             var distance = Math.Sqrt(dx * dx + dy * dy);
             var proximity = Math.Clamp((170 - distance) / 55, 0, 1);
             pointerWeight = proximity * proximity * (3 - 2 * proximity);
@@ -596,7 +680,7 @@ public partial class CharacterWindow : Window
         _scene.UpdatePointerGaze(dt, gazeX, gazeY);
         var talk = _dialoguePhase == DialoguePhase.Speaking && !speaking &&
             !_scene.IsBodyActionActive && !_scene.IsWalking && !_userDragging && _studio.Has("Talk");
-        _studio.Update(promptOpen || speaking || casting ? "Idle" : _chosenAction ?? (talk ? "Talk" : _scene.CurrentAction), dt);
+        _studio.Update(promptOpen || (speaking && !explicitWalk) || casting ? "Idle" : _chosenAction ?? (talk ? "Talk" : _scene.CurrentAction), dt);
         var ambientAction = _scene.TakeAmbientAction();
         if (!_scene.IsSeated && !promptOpen && !speaking && !casting && !_userDragging && _idleHeadTurnStarted is null && ambientAction is { } name && !_schedules.ContainsKey(name))
         {
@@ -622,16 +706,23 @@ public partial class CharacterWindow : Window
             var targetHwnd = new WindowInteropHelper(this).Handle;
             var bounds = DesktopScreens.GetWindowBounds(targetHwnd);
             var targetScale = DesktopScreens.GetDpiScale(targetHwnd);
-            var dxToDestination = destination.X - (bounds.Left + bounds.Width / 2d);
-            var dyToDestination = destination.Y - (bounds.Top + bounds.Height / 2d);
+            var dxToDestination = destination.X - (bounds.Left + bounds.Width / 2);
+            var dyToDestination = destination.Y - (bounds.Top + bounds.Height / 2);
             var distance = Math.Sqrt(dxToDestination * dxToDestination + dyToDestination * dyToDestination);
-            if (distance <= 14 * targetScale)
+            if (distance <= Math.Max(2, 4 * targetScale))
             {
-                StopAiWalkTo();
+                var corridor = _aiWalkBounds ?? DesktopScreens.GetCurrentMonitorBounds(targetHwnd);
+                var point = corridor.ClampWindow((int)destination.X - bounds.Width / 2,
+                    (int)destination.Y - bounds.Height / 2, bounds.Width, bounds.Height);
+                if (point.Left != bounds.Left || point.Top != bounds.Top)
+                    DesktopScreens.MoveTo(targetHwnd, point.Left, point.Top);
+                _velocity = _walkRemainder = default;
+                if (!AdvanceAiWalkLeg()) StopAiWalkTo();
                 return;
             }
+            if (!scene.IsWalking) scene.StartManualWalk(dxToDestination < 0 ? -1 : dxToDestination > 0 ? 1 : scene.WalkDirection);
             _walkHeading = new Vector(dxToDestination / distance, dyToDestination / distance);
-            _walkSpeedMultiplier = Math.Clamp(distance / (115 * targetScale), .18, 1);
+            _walkSpeedMultiplier = 1;
             if (Math.Abs(dxToDestination) > 1 && (dxToDestination < 0 ? -1 : 1) != scene.WalkDirection)
                 scene.ReverseWalk();
         }
@@ -662,7 +753,8 @@ public partial class CharacterWindow : Window
         if (dx != 0 || dy != 0)
         {
             var bounds = DesktopScreens.GetWindowBounds(hwnd);
-            var monitor = DesktopScreens.GetCurrentMonitorBounds(hwnd);
+            var monitor = _aiWalkDestination is not null && _aiWalkBounds is { } corridor
+                ? corridor : DesktopScreens.GetCurrentMonitorBounds(hwnd);
             var nextLeft = bounds.Left + dx;
             var nextTop = bounds.Top + dy;
             var left = Math.Clamp(nextLeft, monitor.Left, Math.Max(monitor.Left, monitor.Right - bounds.Width));
@@ -699,6 +791,8 @@ public partial class CharacterWindow : Window
         _manualWalkActive = _aiWalkActive = false;
         _aiWalkUntil = null;
         _aiWalkDestination = null;
+        _aiWalkBounds = null;
+        _aiWalkRoute.Clear();
         _walkSpeedMultiplier = 1;
         _walkHeading = _velocity = _walkRemainder = default;
     }
@@ -729,7 +823,6 @@ public partial class CharacterWindow : Window
         if (!scene.CanIdleHeadTurn)
         {
             _idleHeadTurnStarted = null;
-            _idleHeadTurn = null;
             ScheduleIdleHeadTurn(now);
             return;
         }
@@ -741,30 +834,19 @@ public partial class CharacterWindow : Window
                 _reactionRandom.Shuffle(_headTurnOrder.AsSpan());
                 _nextHeadTurnPattern = 0;
             }
-            _idleHeadTurn = IdleHeadTurns[_headTurnOrder[_nextHeadTurnPattern++]];
+            _idleHeadTurn = _headTurnOrder[_nextHeadTurnPattern++];
             _idleHeadTurnSpeed = .92 + _reactionRandom.NextDouble() * .16;
             _idleHeadTurnDirection = _reactionRandom.Next(2) == 0 ? -1 : 1;
             ScheduleIdleHeadTurn(now);
         }
-        if (_idleHeadTurnStarted is not { } start || _idleHeadTurn is not { } turn) return;
+        if (_idleHeadTurnStarted is not { } start) return;
         var elapsed = (now - start).TotalSeconds * _idleHeadTurnSpeed;
-        if (elapsed >= turn[^1].Time)
+        if (elapsed >= IdleHeadMotion.Duration(_idleHeadTurn))
         {
             _idleHeadTurnStarted = null;
-            _idleHeadTurn = null;
             return;
         }
-
-        for (var i = 1; i < turn.Length; i++)
-        {
-            var to = turn[i];
-            if (elapsed >= to.Time) continue;
-            var from = turn[i - 1];
-            var progress = Math.Clamp((elapsed - from.Time) / (to.Time - from.Time), 0, 1);
-            var eased = progress * progress * progress * (10 + progress * (-15 + progress * 6));
-            scene.IdleHeadTurnAmount = _idleHeadTurnDirection * (from.Amount + (to.Amount - from.Amount) * eased);
-            return;
-        }
+        scene.IdleHeadTurnAmount = _idleHeadTurnDirection * IdleHeadMotion.Sample(_idleHeadTurn, elapsed);
     }
 
     private IntPtr WindowProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -833,7 +915,7 @@ public partial class CharacterWindow : Window
             {
                 if (ContextMenu is null) return;
                 CustomActions.Items.Clear();
-                foreach (var state in MotionStudio.States)
+                foreach (var state in CharacterMotionStates.All)
                 {
                     if (state!="Idle" && !_studio.Has(state)) continue;
                     var item = new System.Windows.Controls.MenuItem { Header=state };
@@ -927,16 +1009,10 @@ public partial class CharacterWindow : Window
                 return new IntPtr(hitVisiblePixel ? HtCaption : HtTransparent);
             }
         }
-        var sceneWidth = _scene?.Width ?? 400;
-        var sceneHeight = _scene?.Height ?? 500;
-        var scale = Math.Min(Stage.ActualWidth / sceneWidth, Stage.ActualHeight / sceneHeight);
-        var offsetX = (Stage.ActualWidth - sceneWidth * scale) / 2;
-        var offsetY = (Stage.ActualHeight - sceneHeight * scale) / 2;
-        var characterX = (local.X - offsetX) / scale;
-        var characterY = (local.Y - offsetY) / scale;
-
         handled = true;
-        var hit = _scene != null && _studio.HitTest(_scene,characterX,characterY);
+        if (_scene is null || Stage.ActualWidth <= 0 || Stage.ActualHeight <= 0) return new IntPtr(HtTransparent);
+        var (scale, offsetX, offsetY) = SceneTransform(Stage.ActualWidth, Stage.ActualHeight);
+        var hit = _studio.HitTest(_scene, (local.X - offsetX) / scale, (local.Y - offsetY) / scale);
         return new IntPtr(hit ? HtCaption : HtTransparent);
     }
 
@@ -993,7 +1069,13 @@ public partial class CharacterWindow : Window
     {
         var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
         var bounds = DesktopScreens.GetWindowBounds(hwnd);
-        var saved = WindowPositionStore.Load();
+        var saved = WindowPositionStore.Load(_scene?.IsStudioCharacter == true ? CharacterRoot : null);
+        if (saved is { FittedViewport: false })
+        {
+            var dpi = DesktopScreens.GetDpiScale(hwnd);
+            saved = saved with { Left = saved.Left + (int)Math.Round(_legacyViewportOffset.X * dpi),
+                Top = saved.Top + (int)Math.Round(_legacyViewportOffset.Y * dpi) };
+        }
         var displays = saved is null ? DesktopScreens.GetWorkAreas() : DesktopScreens.GetMonitorAreas();
         if (displays.Count == 0) return;
         var position = WindowPlacement.Restore(saved, bounds.Width, bounds.Height, displays);
@@ -1016,10 +1098,57 @@ public partial class CharacterWindow : Window
 
     private static NativeRect ReadNativeRect(ScreenRect rect) => new() { Left = rect.Left, Top = rect.Top, Right = rect.Right, Bottom = rect.Bottom };
 
-    private static void SaveWindowPosition(IntPtr hwnd)
+    private void SaveWindowPosition(IntPtr hwnd)
     {
-        try { WindowPositionStore.Save(DesktopScreens.GetWindowBounds(hwnd), DesktopScreens.GetWindowMonitorName(hwnd)); }
+        try { WindowPositionStore.Save(DesktopScreens.GetWindowBounds(hwnd), DesktopScreens.GetWindowMonitorName(hwnd), !_viewport.IsEmpty,
+            _scene?.IsStudioCharacter == true ? CharacterRoot : null); }
         catch (InvalidOperationException) { }
+    }
+
+    private void FitWindowToViewport()
+    {
+        if (_scene is null || _viewport.IsEmpty) return;
+        var scale = _baseViewportScale = Math.Min(Width / _scene.Width, Height / _scene.Height);
+        _legacyViewportOffset = new Vector((Width - _scene.Width * scale) / 2 + _viewport.Left * scale,
+            (Height - _scene.Height * scale) / 2 + _viewport.Top * scale);
+        SetCharacterWindowSize(StudioCharacterScale.Read(Path.GetFileName(CharacterRoot)));
+    }
+
+    private void OnCharacterSizeSaved(string character, int size)
+    {
+        if (character.Equals(Path.GetFileName(CharacterRoot), StringComparison.OrdinalIgnoreCase))
+            _pendingCharacterSize = size;
+    }
+
+    private void SetCharacterWindowSize(int size)
+    {
+        var scale = _baseViewportScale * size / 100;
+        Width = _viewport.Width * scale;
+        Height = _viewport.Height * scale;
+        UpdateLayout();
+    }
+
+    private void ResizeCharacter(int size)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var before = DesktopScreens.GetWindowBounds(hwnd);
+        var anchor = _scene!.WalkArrivalAnchor;
+        var old = SceneTransform(before.Width, before.Height);
+        SetCharacterWindowSize(size);
+        var after = DesktopScreens.GetWindowBounds(hwnd);
+        var current = SceneTransform(after.Width, after.Height);
+        DesktopScreens.MoveTo(hwnd,
+            before.Left + (int)Math.Round(old.X + old.Scale * anchor.X - current.X - current.Scale * anchor.X),
+            before.Top + (int)Math.Round(old.Y + old.Scale * anchor.Y - current.Y - current.Scale * anchor.Y));
+        EnsureWindowVisible();
+        SaveWindowPosition(hwnd);
+    }
+
+    private (double Scale, double X, double Y) SceneTransform(double width, double height)
+    {
+        var scale = Math.Min(width / _viewport.Width, height / _viewport.Height);
+        return (scale, (width - _viewport.Width * scale) / 2 - _viewport.Left * scale,
+            (height - _viewport.Height * scale) / 2 - _viewport.Top * scale);
     }
 
     private void OnPaintSurface(object? sender, SkiaSharp.Views.Desktop.SKPaintSurfaceEventArgs e)
@@ -1028,7 +1157,7 @@ public partial class CharacterWindow : Window
         canvas.Clear(SKColors.Transparent);
         if (_scene is null || e.Info.Width <= 0 || e.Info.Height <= 0) return;
 
-        const int supersample = 3;
+        var supersample = _dialoguePhase == DialoguePhase.Idle ? 3 : 2;
         var targetWidth = e.Info.Width * supersample;
         var targetHeight = e.Info.Height * supersample;
         if (_supersampleSurface is null || _supersampleWidth != targetWidth || _supersampleHeight != targetHeight)
@@ -1043,12 +1172,10 @@ public partial class CharacterWindow : Window
         {
             var ssCanvas = ssSurface.Canvas;
             ssCanvas.Clear(SKColors.Transparent);
-            var ssScale = Math.Min(targetWidth / (float)_scene.Width, targetHeight / (float)_scene.Height);
-            var ssOffsetX = (targetWidth - _scene.Width * ssScale) / 2;
-            var ssOffsetY = (targetHeight - _scene.Height * ssScale) / 2;
+            var (ssScale, ssOffsetX, ssOffsetY) = SceneTransform(targetWidth, targetHeight);
             ssCanvas.Save();
-            ssCanvas.Translate(ssOffsetX, ssOffsetY);
-            ssCanvas.Scale(ssScale);
+            ssCanvas.Translate((float)ssOffsetX, (float)ssOffsetY);
+            ssCanvas.Scale((float)ssScale);
             _studio.Draw(ssCanvas,_scene, alreadySupersampled: true);
             ssCanvas.Restore();
             ssCanvas.Flush();
@@ -1059,20 +1186,20 @@ public partial class CharacterWindow : Window
             return;
         }
 
-        var scale = Math.Min(e.Info.Width / (float)_scene.Width, e.Info.Height / (float)_scene.Height);
-        var offsetX = (e.Info.Width - _scene.Width * scale) / 2;
-        var offsetY = (e.Info.Height - _scene.Height * scale) / 2;
+        var (scale, offsetX, offsetY) = SceneTransform(e.Info.Width, e.Info.Height);
         canvas.Save();
-        canvas.Translate(offsetX, offsetY);
-        canvas.Scale(scale);
+        canvas.Translate((float)offsetX, (float)offsetY);
+        canvas.Scale((float)scale);
         _studio.Draw(canvas,_scene);
         canvas.Restore();
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        DisplayPreferences.Changed -= OnDisplayPreferencesChanged;
         CloseCursorMagic();
         StopVoice();
+        _ttsService.Dispose();
         var chat = _dialogue;
         _dialogue = null;
         chat?.Close();
@@ -1082,6 +1209,7 @@ public partial class CharacterWindow : Window
         _supersampleSurface?.Dispose();
         _supersampleSurface = null;
         StudioAnimation.Saved-=ReloadSchedule;
+        StudioCharacterScale.Saved -= OnCharacterSizeSaved;
         _studio.Dispose();
         _scene?.Dispose();
         base.OnClosed(e);

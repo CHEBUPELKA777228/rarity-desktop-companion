@@ -52,9 +52,9 @@ public partial class CharacterWindow
         var cooldown = Math.Max(rate, settings.InitiativeCooldownMinutes);
         var nudges = new[]
         {
-            "Надеюсь, день проходит неплохо. Если ты занят, я подожду.",
-            "Если захочешь продолжить наш разговор, я здесь. А пока не буду отвлекать.",
-            "Похоже, ты давно за компьютером. Может, устроишь небольшой перерыв?"
+            UiText.L("I hope your day is going well. If you’re busy, I can wait.", "Надеюсь, день проходит неплохо. Если ты занят, я подожду."),
+            UiText.L("If you’d like to pick up our conversation, I’m here.", "Если захочешь продолжить наш разговор, я здесь. А пока не буду отвлекать."),
+            UiText.L("You’ve been at the computer for a while. How about a short break?", "Похоже, ты давно за компьютером. Может, устроишь небольшой перерыв?")
         };
         var text = nudges[_initiativeRandom.Next(nudges.Length)];
         _nextInitiativeUtc = DateTime.UtcNow.AddMinutes(cooldown);

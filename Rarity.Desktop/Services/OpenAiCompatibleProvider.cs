@@ -9,10 +9,16 @@ using Rarity.Core.AI;
 
 namespace Rarity.Desktop.Services;
 
+internal sealed class EmptyVisionOutputLimitException : InvalidOperationException
+{
+    public EmptyVisionOutputLimitException() : base("The provider reached the token limit without returning visible text.") { }
+}
+
 /// <summary>LM Studio and external providers that implement the OpenAI-compatible API.</summary>
 public sealed class OpenAiCompatibleProvider : IAiProvider
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+    private static readonly SemaphoreSlim LocalInferenceSlot = new(1, 1);
     private static readonly HttpClient Client = CreateSharedClient();
     private static readonly HttpClient VisionClient = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -41,8 +47,10 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
     {
         using var timeout = CreateTimeout(request.Endpoint, cancellationToken);
         var uri = BuildEndpoint(request.Endpoint.BaseUrl, "chat/completions");
+        using var lease = await AcquireLocalSlotAsync(uri, timeout.Token).ConfigureAwait(false);
         var hasImage = request.Messages.Any(m => m.ImageUrl is not null);
         var localQwen = uri.IsLoopback && request.Model.Contains("qwen3", StringComparison.OrdinalIgnoreCase);
+        var localVisionOrQwen = uri.IsLoopback && (hasImage || localQwen);
         var payload = new
         {
             model = request.Model,
@@ -51,8 +59,8 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
             top_p = request.TopP,
             max_tokens = request.MaxTokens,
             stream = request.Streaming,
-            reasoning_effort = hasImage || localQwen ? "none" : null,
-            chat_template_kwargs = hasImage || localQwen ? new { enable_thinking = false } : null,
+            reasoning_effort = localVisionOrQwen ? "none" : null,
+            chat_template_kwargs = localVisionOrQwen ? new { enable_thinking = false } : null,
         };
         using var message = new HttpRequestMessage(HttpMethod.Post, uri)
         {
@@ -68,6 +76,11 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
             await using var body = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
             using var json = await JsonDocument.ParseAsync(body, cancellationToken: timeout.Token).ConfigureAwait(false);
             var content = ReadContent(json.RootElement, delta: false);
+            if (hasImage && string.IsNullOrWhiteSpace(content) &&
+                json.RootElement.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array &&
+                choices.GetArrayLength() > 0 && choices[0].TryGetProperty("finish_reason", out var reason) &&
+                reason.ValueKind == JsonValueKind.String && reason.GetString() == "length")
+                throw new EmptyVisionOutputLimitException();
             if (!string.IsNullOrEmpty(content)) yield return content;
             yield break;
         }
@@ -87,7 +100,7 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
             }
             catch (JsonException ex)
             {
-                throw new InvalidDataException("Провайдер прислал некорректный SSE-кадр.", ex);
+                throw new InvalidDataException(UiText.L("The provider sent an invalid SSE frame.", "Провайдер прислал некорректный SSE-кадр."), ex);
             }
             if (!string.IsNullOrEmpty(chunk)) yield return chunk;
         }
@@ -97,6 +110,7 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
     {
         using var timeout = CreateTimeout(request.Endpoint, cancellationToken);
         var uri = BuildEndpoint(request.Endpoint.BaseUrl, "chat/completions");
+        using var lease = await AcquireLocalSlotAsync(uri, timeout.Token).ConfigureAwait(false);
         var localQwen = uri.IsLoopback && request.Model.Contains("qwen3", StringComparison.OrdinalIgnoreCase);
         var payload = new
         {
@@ -180,6 +194,18 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
         return string.Concat(parts);
     }
 
+    private static async Task<IDisposable?> AcquireLocalSlotAsync(Uri endpoint, CancellationToken token)
+    {
+        if (!endpoint.IsLoopback) return null;
+        await LocalInferenceSlot.WaitAsync(token).ConfigureAwait(false);
+        return new LocalInferenceLease();
+    }
+
+    private sealed class LocalInferenceLease : IDisposable
+    {
+        public void Dispose() => LocalInferenceSlot.Release();
+    }
+
     private static HttpClient CreateSharedClient()
     {
         var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
@@ -216,7 +242,7 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
         var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (body.Length > 1200) body = body[..1200] + "…";
         throw new HttpRequestException(
-            $"AI-сервер вернул {(int)response.StatusCode} ({response.ReasonPhrase}). {body}",
+            UiText.F($"AI-сервер вернул {(int)response.StatusCode} ({response.ReasonPhrase}). {body}", "The AI server returned {0} ({1}). {2}"),
             null,
             response.StatusCode);
     }

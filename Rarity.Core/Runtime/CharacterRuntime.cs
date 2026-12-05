@@ -117,6 +117,7 @@ public sealed class CharacterRuntime
     }
 
     public void SetWalkPaused(bool paused) => _walkPaused = paused;
+    public void TriggerBlink() => _blinkStarted = _time;
     public double PreviewDuration(string action) => _clips.TryGetValue(action, out var clip) ? clip.DurationMs / 1000 : 4.3;
 
     public void SetPreviewTime(double seconds)

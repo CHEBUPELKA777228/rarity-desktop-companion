@@ -17,7 +17,7 @@ internal sealed class QuickPromptWindow : Window
     {
         _submit = submit;
         _canSubmit = canSubmit;
-        Title = "Спросить Рарити";
+        SetBinding(TitleProperty, UiText.Label("AskRarity"));
         Width = 280;
         Height = 54;
         MinWidth = 250;
@@ -45,17 +45,17 @@ internal sealed class QuickPromptWindow : Window
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             CaretBrush = Brush("AccentBrush", Color.FromRgb(197, 149, 255)),
-            ToolTip = "Введите сообщение. Enter — отправить, Shift+Enter — новая строка."
         };
+        _input.SetBinding(ToolTipProperty, UiText.Label("QuickPromptHint"));
         _input.PreviewKeyDown += InputKey;
         var placeholder = new TextBlock
         {
-            Text = "Напишите Рарити…",
             Foreground = Brush("TextMutedBrush", Color.FromRgb(157, 151, 169)),
             IsHitTestVisible = false,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(14, 0, 0, 0)
         };
+        placeholder.SetBinding(TextBlock.TextProperty, UiText.Label("MessageRarity"));
         placeholder.Visibility = Visibility.Visible;
         _input.TextChanged += (_, _) => placeholder.Visibility = string.IsNullOrEmpty(_input.Text) ? Visibility.Visible : Visibility.Collapsed;
 
@@ -72,8 +72,8 @@ internal sealed class QuickPromptWindow : Window
             Cursor = Cursors.Hand,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
-            ToolTip = "Отправить"
         };
+        _send.SetBinding(ToolTipProperty, UiText.Label("Send"));
         var buttonBorder = new FrameworkElementFactory(typeof(Border));
         buttonBorder.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
         buttonBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(16));
@@ -148,7 +148,7 @@ internal sealed class QuickPromptWindow : Window
         if (text.Length == 0 || !_send.IsEnabled) return;
         if (!_canSubmit())
         {
-            _send.ToolTip = "Дождитесь завершения текущего ответа и отправьте сообщение снова.";
+            _send.ToolTip = UiText.L("Wait for the current reply, then send your message again.", "Дождитесь завершения текущего ответа и отправьте сообщение снова.");
             System.Media.SystemSounds.Beep.Play();
             return;
         }

@@ -24,7 +24,7 @@ public readonly record struct ScreenRect(int Left, int Top, int Right, int Botto
 }
 
 public sealed record DisplayWorkArea(string DeviceName, bool IsPrimary, ScreenRect Bounds);
-public sealed record SavedWindowPosition(int Left, int Top, string? MonitorDevice);
+public sealed record SavedWindowPosition(int Left, int Top, string? MonitorDevice, bool FittedViewport = false);
 public sealed record WindowPosition(int Left, int Top, string MonitorDevice);
 
 public static class WindowPlacement

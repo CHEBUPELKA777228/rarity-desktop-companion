@@ -1,33 +1,23 @@
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-node_modules
-dist
-dist-ssr
-*.local
-
-# Rust / Cargo workspace
-/target
-
-# .NET build artifacts and local scratch work
 **/bin/
 **/obj/
 **/work/
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
+**/publish/
+.vs/
+*.user
 *.suo
-*.ntvs*
-*.njsproj
-*.sln
-!Rarity.sln
-*.sw?
+*.log
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pth
+*.index
+*.onnx
+*.safetensors
+*.ckpt
+*.pt
+vosk-model-*/
+CosyVoiceLocal/
+/release/

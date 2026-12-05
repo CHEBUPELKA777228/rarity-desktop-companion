@@ -9,12 +9,13 @@ internal static class WindowPositionStore
     private static readonly string PathName = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Rarity", "window-position.json");
 
-    public static SavedWindowPosition? Load()
+    public static SavedWindowPosition? Load(string? characterRoot = null)
     {
         try
         {
-            return File.Exists(PathName)
-                ? JsonSerializer.Deserialize<SavedWindowPosition>(File.ReadAllText(PathName))
+            var file = characterRoot is null ? PathName : Path.Combine(characterRoot, "window-position.json");
+            return File.Exists(file)
+                ? JsonSerializer.Deserialize<SavedWindowPosition>(File.ReadAllText(file))
                 : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -23,15 +24,16 @@ internal static class WindowPositionStore
         }
     }
 
-    public static void Save(ScreenRect bounds, string monitorDevice)
+    public static void Save(ScreenRect bounds, string monitorDevice, bool fittedViewport, string? characterRoot = null)
     {
         try
         {
-            var directory = Path.GetDirectoryName(PathName)!;
+            var file = characterRoot is null ? PathName : Path.Combine(characterRoot, "window-position.json");
+            var directory = Path.GetDirectoryName(file)!;
             Directory.CreateDirectory(directory);
-            var temporaryPath = PathName + ".tmp";
-            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(new SavedWindowPosition(bounds.Left, bounds.Top, monitorDevice)));
-            File.Move(temporaryPath, PathName, overwrite: true);
+            var temporaryPath = file + ".tmp";
+            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(new SavedWindowPosition(bounds.Left, bounds.Top, monitorDevice, fittedViewport)));
+            File.Move(temporaryPath, file, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

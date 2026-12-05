@@ -60,6 +60,34 @@ def emit(**event):
     print(json.dumps(event), flush=True)
 
 
+def bind_to_parent():
+    """Keep the microphone worker alive only while its Rarity process exists."""
+    parent = os.getenv("RARITY_VOICE_PARENT")
+    if os.name != "nt" or not parent:
+        return
+    import ctypes
+    from ctypes import wintypes
+    from threading import Thread
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel.CloseHandle.restype = wintypes.BOOL
+    handle = kernel.OpenProcess(0x00100000, False, int(parent))  # SYNCHRONIZE
+    if not handle:
+        sys.exit(0)
+
+    def wait():
+        result = kernel.WaitForSingleObject(handle, 0xFFFFFFFF)
+        kernel.CloseHandle(handle)
+        os._exit(0 if result == 0 else 1)
+
+    Thread(target=wait, daemon=True).start()
+
+
 def listen():
     vosk.SetLogLevel(-1)
     model_path = os.environ.get("RARITY_VOSK_MODEL") or str(Path(os.environ["LOCALAPPDATA"]) / "RarityVoice" / "vosk-model-small-ru-0.22")
@@ -160,6 +188,7 @@ def listen():
 
 if __name__ == "__main__":
     try:
+        bind_to_parent()
         listen()
     except Exception as exc:
         emit(error=str(exc) or type(exc).__name__)

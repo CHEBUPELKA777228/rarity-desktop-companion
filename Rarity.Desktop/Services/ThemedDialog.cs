@@ -6,9 +6,9 @@ namespace Rarity.Desktop.Services;
 
 internal static class ThemedDialog
 {
-    public static MessageBoxResult Show(string message) => Show(null, message, "Рарити");
+    public static MessageBoxResult Show(string message) => Show(null, message, UiText.Current["Rarity"]);
     public static MessageBoxResult Show(string message, string caption) => Show(null, message, caption);
-    public static MessageBoxResult Show(Window? owner, string message) => Show(owner, message, "Рарити");
+    public static MessageBoxResult Show(Window? owner, string message) => Show(owner, message, UiText.Current["Rarity"]);
     public static MessageBoxResult Show(Window? owner, string message, string caption) => Show(owner, message, caption, MessageBoxButton.OK);
     public static MessageBoxResult Show(Window? owner, string message, string caption, MessageBoxButton buttons) => Show(owner, message, caption, buttons, MessageBoxImage.None);
 
@@ -97,12 +97,12 @@ internal static class ThemedDialog
 
     private static (string Label, MessageBoxResult Result)[] Choices(MessageBoxButton buttons) => buttons switch
     {
-        MessageBoxButton.YesNo => [("Да", MessageBoxResult.Yes), ("Нет", MessageBoxResult.No)],
-        MessageBoxButton.YesNoCancel => [("Да", MessageBoxResult.Yes), ("Нет", MessageBoxResult.No), ("Отмена", MessageBoxResult.Cancel)],
-        MessageBoxButton.OKCancel => [("ОК", MessageBoxResult.OK), ("Отмена", MessageBoxResult.Cancel)],
-        MessageBoxButton.RetryCancel => [("Повторить", MessageBoxResult.Retry), ("Отмена", MessageBoxResult.Cancel)],
-        MessageBoxButton.AbortRetryIgnore => [("Прервать", MessageBoxResult.Abort), ("Повторить", MessageBoxResult.Retry), ("Пропустить", MessageBoxResult.Ignore)],
-        _ => [("ОК", MessageBoxResult.OK)]
+        MessageBoxButton.YesNo => [(UiText.L("Yes", "Да"), MessageBoxResult.Yes), (UiText.L("No", "Нет"), MessageBoxResult.No)],
+        MessageBoxButton.YesNoCancel => [(UiText.L("Yes", "Да"), MessageBoxResult.Yes), (UiText.L("No", "Нет"), MessageBoxResult.No), (UiText.L("Cancel", "Отмена"), MessageBoxResult.Cancel)],
+        MessageBoxButton.OKCancel => [(UiText.L("OK", "ОК"), MessageBoxResult.OK), (UiText.L("Cancel", "Отмена"), MessageBoxResult.Cancel)],
+        MessageBoxButton.RetryCancel => [(UiText.L("Retry", "Повторить"), MessageBoxResult.Retry), (UiText.L("Cancel", "Отмена"), MessageBoxResult.Cancel)],
+        MessageBoxButton.AbortRetryIgnore => [(UiText.L("Abort", "Прервать"), MessageBoxResult.Abort), (UiText.L("Retry", "Повторить"), MessageBoxResult.Retry), (UiText.L("Ignore", "Пропустить"), MessageBoxResult.Ignore)],
+        _ => [(UiText.L("OK", "ОК"), MessageBoxResult.OK)]
     };
 
     private static MessageBoxResult CancelResult(MessageBoxButton buttons) => buttons switch

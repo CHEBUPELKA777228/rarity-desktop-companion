@@ -15,6 +15,7 @@ public sealed class AiSettingsStore
     private string SettingsPath => Path.Combine(_directory, "settings.json");
     private string ApiKeyPath => Path.Combine(_directory, "api-key.bin");
     private string TtsApiKeyPath => Path.Combine(_directory, "tts-api-key.bin");
+    private string CompatibleTtsApiKeyPath => Path.Combine(_directory, "tts-compatible-key.bin");
 
     public AiSettings Load()
     {
@@ -45,13 +46,36 @@ public sealed class AiSettingsStore
     }
 
     public string LoadTtsApiKey() => LoadProtectedKey(TtsApiKeyPath);
+    public string LoadCompatibleTtsApiKey() => LoadProtectedKey(CompatibleTtsApiKeyPath);
 
-    public void Save(AiSettings settings, string apiKey, string? ttsApiKey = null)
+    internal string? GetSpeechKey(AiSettings settings) => settings.TtsProvider switch
+    {
+        TtsProviderKind.ElevenLabs => LoadTtsApiKey(),
+        TtsProviderKind.OpenAiCompatible when SpeechProfiles.Mode(settings) == TtsMode.Cloud =>
+            LoadCompatibleTtsApiKey() is { Length: > 0 } key ? key :
+            settings.TtsMode is null && CanReuseAiKey(settings) ? LoadApiKey() : null,
+        _ => null
+    };
+
+    internal static bool CanReuseAiKey(AiSettings settings) => settings.Provider == AiProviderKind.Api &&
+        string.Equals(SpeechProfiles.SpeechUrl(settings).TrimEnd('/'), settings.ApiBaseUrl.TrimEnd('/'),
+            StringComparison.OrdinalIgnoreCase);
+
+    public void Save(AiSettings settings, string apiKey, string? ttsApiKey = null, string? compatibleTtsKey = null)
     {
         Directory.CreateDirectory(_directory);
         WriteAtomic(SettingsPath, JsonSerializer.Serialize(settings, JsonOptions));
         SaveProtectedKey(ApiKeyPath, apiKey);
         if (ttsApiKey is not null) SaveProtectedKey(TtsApiKeyPath, ttsApiKey);
+        if (compatibleTtsKey is not null) SaveProtectedKey(CompatibleTtsApiKeyPath, compatibleTtsKey);
+    }
+
+    internal void SaveSpeech(AiSettings settings, string ttsApiKey, string compatibleTtsKey)
+    {
+        Directory.CreateDirectory(_directory);
+        SaveProtectedKey(TtsApiKeyPath, ttsApiKey);
+        SaveProtectedKey(CompatibleTtsApiKeyPath, compatibleTtsKey);
+        WriteAtomic(SettingsPath, JsonSerializer.Serialize(settings, JsonOptions));
     }
 
     private void SaveProtectedKey(string path, string apiKey)

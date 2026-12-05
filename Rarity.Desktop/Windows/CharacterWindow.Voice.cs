@@ -22,7 +22,7 @@ public partial class CharacterWindow
         {
             StopVoice();
             try { File.Delete(VoicePreference); }
-            catch (IOException ex) { Rarity.Desktop.Services.ThemedDialog.Show(ex.Message, "Настройки микрофона"); }
+            catch (IOException ex) { Rarity.Desktop.Services.ThemedDialog.Show(ex.Message, UiText.L("Microphone settings", "Настройки микрофона")); }
         }
     }
 
@@ -39,11 +39,12 @@ public partial class CharacterWindow
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
             };
             start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Voice", "listen.py"));
+            start.Environment["RARITY_VOICE_PARENT"] = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (!string.IsNullOrWhiteSpace(settings.SttModelPath)) start.Environment["RARITY_VOSK_MODEL"] = settings.SttModelPath;
             worker.StartInfo = start;
             worker.Start();
             VoiceToggle.IsChecked = true;
-            VoiceToggle.Header = "Микрофон включается…";
+            VoiceToggle.Header = UiText.L("Starting microphone…", "Микрофон включается…");
             while (await worker.StandardOutput.ReadLineAsync() is string line && listener == worker)
             {
                 using var message = JsonDocument.Parse(line);
@@ -53,7 +54,7 @@ public partial class CharacterWindow
                 if (data.TryGetProperty("state", out var state))
                 {
                     var awake = state.GetString() == "awake";
-                    VoiceToggle.Header = awake ? "Слушаю вопрос…" : "Микрофон включён · скажите «Джарвис» или «Рарити»";
+                    VoiceToggle.Header = awake ? UiText.L("Listening…", "Слушаю вопрос…") : UiText.L("Microphone on · say “Jarvis” or “Rarity”", "Микрофон включён · скажите «Джарвис» или «Рарити»");
                     if (awake)
                     {
                         if (_dialoguePhase == DialoguePhase.Speaking) _dialogue?.Suspend();
@@ -63,18 +64,19 @@ public partial class CharacterWindow
                 }
                 if (data.TryGetProperty("command", out var command) && command.GetString() is string text)
                 {
-                    OnOpenDialogue(this, new RoutedEventArgs());
+                    if (IsQuickPromptOpen || _quickPromptReplyActive || DialogueClient.IsBackgroundVoiceCommand(text)) EnsureDialogue();
+                    else OpenDialogue();
                     _ = _dialogue!.SubmitVoice(text);
                 }
             }
-            if (listener == worker) throw new IOException("Распознавание речи завершилось.");
+            if (listener == worker) throw new IOException(UiText.L("Speech recognition ended.", "Распознавание речи завершилось."));
         }
         catch (Exception ex)
         {
             if (listener == worker)
             {
                 StopVoice();
-                Rarity.Desktop.Services.ThemedDialog.Show(this, ex.Message, "Голосовой ввод");
+                Rarity.Desktop.Services.ThemedDialog.Show(this, ex.Message, UiText.L("Voice input", "Голосовой ввод"));
             }
         }
     }
@@ -87,7 +89,7 @@ public partial class CharacterWindow
         catch (InvalidOperationException) { }
         StopWakeSound();
         VoiceToggle.IsChecked = false;
-        VoiceToggle.Header = "Голосовой ввод «Джарвис» / «Рарити»";
+        VoiceToggle.Header = UiText.L("Voice input: “Jarvis” / “Rarity”", "Голосовой ввод «Джарвис» / «Рарити»");
     }
 
     private void PlayRandomWakeSound()

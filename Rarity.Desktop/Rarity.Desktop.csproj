@@ -7,15 +7,30 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>Rarity Desktop Companion</AssemblyName>
+    <RootNamespace>Rarity.Desktop</RootNamespace>
+    <AssemblyTitle>$(AssemblyName)</AssemblyTitle>
+    <Product>$(AssemblyName)</Product>
+    <ApplicationIcon>Assets\Rarity.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Localization\Labels.json" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <Resource Include="Assets\Rarity.ico" />
     <PackageReference Include="SkiaSharp.Views.WPF" Version="4.151.2" />
     <PackageReference Include="Svg.Skia" Version="5.2.4" />
     <ProjectReference Include="..\Rarity.Core\Rarity.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Voice\listen.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Voice\requirements-stt.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Voice\cosyvoice_worker.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Voice\rvc_worker.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Voice\wake-responses\*.mp3" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\.opencode\skills\**\*.md">
+      <Link>skills\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="..\public\assets\characters\placeholder\**\*">
       <Link>assets\characters\placeholder\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

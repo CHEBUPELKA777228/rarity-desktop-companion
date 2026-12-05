@@ -40,7 +40,7 @@ internal static class ChatMarkdown
                 Uri.TryCreate(line[5..].Trim(), UriKind.Absolute, out var url) &&
                 url.Scheme == Uri.UriSchemeHttps && url.UserInfo.Length == 0)
             {
-                var link = new Hyperlink(new Run($"Открыть ссылку ({url.Host})")) { NavigateUri = url, ToolTip = url.AbsoluteUri };
+                var link = new Hyperlink(new Run(UiText.F($"Открыть ссылку ({url.Host})", "Open link ({0})"))) { NavigateUri = url, ToolTip = url.AbsoluteUri };
                 link.RequestNavigate += (_, args) =>
                 {
                     args.Handled = true;

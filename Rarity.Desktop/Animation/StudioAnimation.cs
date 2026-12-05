@@ -18,11 +18,17 @@ internal sealed class StudioAnimation
     public Dictionary<string,string> Motions { get; set; } = [];
     public int? MinIntervalSeconds { get; set; }
     public int? MaxIntervalSeconds { get; set; }
+    public bool MirrorOtherDirection { get; set; }
     public static event Action<string,string>? Saved;
+    internal static string DirectionalAction(string action, int direction) =>
+        action.Equals("Walk", StringComparison.OrdinalIgnoreCase)
+            ? direction > 0 ? "WalkRight" : "WalkLeft"
+            : action + (direction > 0 ? "-right" : "-left");
+    internal static StudioAnimation? ReadDirection(string character, string action, int direction) =>
+        Read(character, DirectionalAction(action, direction)) ?? Read(character, action);
 
     private static string FileFor(string character, string action) => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Rarity", "Studio",
-        Path.GetFileName(character), Uri.EscapeDataString(action.ToLowerInvariant()) + ".json");
+        StudioCharacterDefinition.StudioSettings(character), Uri.EscapeDataString(action.ToLowerInvariant()) + ".json");
 
     public static StudioAnimation? Read(string character, string action)
     {
@@ -67,7 +73,7 @@ internal sealed class StudioAnimation
             }
             int ordinal = 0;
             foreach (var child in root.Elements()) Visit(child, $"Объект {++ordinal}");
-            if (leaves.Count == 0) throw new InvalidDataException($"В {Path.GetFileName(file)} нет рисунка.");
+            if (leaves.Count == 0) throw new InvalidDataException(UiText.F($"В {Path.GetFileName(file)} нет рисунка.", "{0} contains no artwork."));
             List<StudioPart> frame = [];
             for (int first=0; first<leaves.Count;)
             {
@@ -109,7 +115,7 @@ internal sealed class StudioPlayback : IDisposable
                     var svg = new SKSvg();
                     parts.Add((part.Name,svg));
                     using var stream = new MemoryStream(Encoding.UTF8.GetBytes(part.Svg));
-                    var picture = svg.Load(stream) ?? throw new InvalidDataException("Не удалось открыть SVG.");
+                    var picture = svg.Load(stream) ?? throw new InvalidDataException(UiText.L("Could not open the SVG.", "Не удалось открыть SVG."));
                     if (!_pivots.ContainsKey(part.Name))
                     {
                         var bounds = picture.CullRect;
@@ -134,7 +140,13 @@ internal sealed class StudioPlayback : IDisposable
     public void Draw(SKCanvas canvas, int width, int height, double time)
     {
         if (_frames.Count == 0) return;
-        var parts = _frames[(int)(time*Math.Clamp(Clip.Fps,1,120)%_frames.Count)];
+        DrawFrame(canvas, width, height, (int)(time * Math.Clamp(Clip.Fps, 1, 120) % _frames.Count), time);
+    }
+
+    public void DrawFrame(SKCanvas canvas, int width, int height, int frame, double time)
+    {
+        if (_frames.Count == 0) return;
+        var parts = _frames[Math.Clamp(frame, 0, _frames.Count - 1)];
         var bounds = parts[0].Art.Picture!.CullRect;
         float scale = Math.Min(width/Math.Max(1,bounds.Width),height/Math.Max(1,bounds.Height));
         canvas.Save();

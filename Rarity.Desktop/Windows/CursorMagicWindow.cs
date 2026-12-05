@@ -26,7 +26,9 @@ internal sealed class CursorMagicWindow : Window
     private float _strength;
     private IntPtr _handle;
 
-    public CursorMagicWindow(MagicArtwork art)
+    public CursorMagicWindow(MagicArtwork art) : this((canvas, time, strength) => art.DrawCursor(canvas, 54, 54, time, strength)) { }
+
+    internal CursorMagicWindow(Action<SKCanvas, double, float> draw)
     {
         Width = Height = 108;
         AllowsTransparency = true;
@@ -49,7 +51,7 @@ internal sealed class CursorMagicWindow : Window
             canvas.Clear(SKColors.Transparent);
             canvas.Save();
             canvas.Scale(frame.Info.Width / 108f, frame.Info.Height / 108f);
-            art.DrawCursor(canvas, 54, 54, _time, _strength);
+            draw(canvas, _time, _strength);
             canvas.Restore();
         };
     }

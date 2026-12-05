@@ -1,1 +1,0 @@
-export class Clock { private last:number|null=null; reset(){this.last=null;} step(now:number){if(this.last===null){this.last=now;return 0;}const dt=Math.min(.1,Math.max(0,(now-this.last)/1000));this.last=now;return dt;} }

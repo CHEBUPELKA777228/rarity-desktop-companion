@@ -4,7 +4,9 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using Microsoft.CSharp.RuntimeBinder;
 using Rarity.Core.AI;
+using Rarity.Core.Desktop;
 
 namespace Rarity.Desktop.Services;
 
@@ -23,6 +25,11 @@ internal static class DesktopControlTools
     private const uint WmClose = 0x0010;
     private const int SwRestore = 9;
     private const int SwMinimize = 6;
+    private const int DwmwaCloaked = 14;
+    private static readonly TimeSpan WindowStateWait = TimeSpan.FromMilliseconds(350);
+    private static readonly TimeSpan StartupCatalogAge = TimeSpan.FromMinutes(2);
+    private static readonly object CatalogLock = new();
+    private static (DateTimeOffset Updated, AppTarget[] Entries)? AppCatalog;
 
     private static readonly IReadOnlyDictionary<string, string> AppAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -82,11 +89,12 @@ internal static class DesktopControlTools
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
-    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int command);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, [In] Input[] inputs, int inputSize);
-    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
 
     internal static bool IsTool(string name) => name is "list_windows" or "open_application" or "focus_window" or "minimize_window" or "close_window" or
         "click_at" or "scroll_at" or "type_text" or "press_keys";
@@ -94,7 +102,12 @@ internal static class DesktopControlTools
     internal static string Execute(AiToolCall call, AiSettings settings, Func<string, string, bool> confirmAction, CancellationToken token)
     {
         if (!AiToolRegistry.TryReadArgs(call.ArgumentsJson, out var args)) return "Denied: invalid tool arguments.";
-        string Text(string name) => args.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim() ?? "" : "";
+        string Text(string name, bool trim = true)
+        {
+            var text = args.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? "" : "";
+            return trim ? text.Trim() : text;
+        }
         return call.Name switch
         {
             "list_windows" => ListWindows(token),
@@ -104,7 +117,7 @@ internal static class DesktopControlTools
             "close_window" => CloseWindow(Text("title"), confirmAction, token),
             "click_at" => ClickAt(args, confirmAction, token),
             "scroll_at" => ScrollAt(args, token),
-            "type_text" => TypeText(Text("text"), token),
+            "type_text" => TypeText(Text("text", trim: false), token),
             "press_keys" => PressKeys(args, confirmAction, token),
             _ => "Denied: unknown desktop tool."
         };
@@ -113,58 +126,188 @@ internal static class DesktopControlTools
     private static string ListWindows(CancellationToken token)
     {
         var windows = GetWindows(token);
-        if (windows.Count == 0) return "No visible titled windows were found.";
-        return string.Join("\n", windows.Take(80).Select(w => $"{w.Title} — {w.ProcessName} (PID {w.ProcessId})"));
+        if (windows.Count == 0) return UiText.L("I did not find any windows on the current desktop.", "Не нашла окон на текущем рабочем столе.");
+        return string.Join("\n", windows.Take(80).Select(w =>
+            $"{w.Title} — {w.ProcessName}{(IsIconic(w.Handle) ? UiText.L(" (minimized)", " (свёрнуто)") : "")}"));
     }
 
     private static string OpenApplication(string target, AiSettings settings, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (target.Length is < 1 or > 500 || target.Any(char.IsControl) || target.Contains('"') || target.Contains('\''))
-            return "Denied: invalid application name or path.";
+        target = target.Trim(' ', '"', '«', '»');
+        if (target.Length is < 1 or > 500 || target.Any(char.IsControl) || target.Contains('"'))
+            return UiText.L("Denied: enter an app name, website address, or file path.", "Denied: укажи имя приложения, адрес сайта или путь к файлу.");
 
-        if (target.IndexOfAny(['\\', '/', ':']) < 0 && !Path.HasExtension(target))
+        var isName = target.IndexOfAny(['\\', '/', ':']) < 0 && !File.Exists(target) && !Directory.Exists(target);
+        string launchTarget = target;
+
+        if (isName)
         {
             var existing = FindWindow(target, token, out var ambiguous);
-            if (ambiguous is not null) return "Denied: найдено несколько окон. " + string.Join(" | ", ambiguous);
-            if (existing is not null) return ActivateWindow(existing);
+            if (ambiguous is not null) return MultipleWindows(ambiguous);
+            if (existing is not null) return ActivateWindow(existing, token);
+            if (!AppAliases.TryGetValue(target, out var alias))
+            {
+                var app = FindInstalledApp(target, token, out var candidates);
+                if (candidates is not null)
+                    return UiText.L("Denied: multiple apps matched. Specify the name: ", "Denied: найдено несколько приложений. Уточни название: ") + string.Join(" | ", candidates);
+                if (app is null) return UiText.L("Denied: I could not find the installed app “", "Denied: не нашла установленное приложение «") + target + "».";
+                if (app.IsPackaged) return StartPackagedApp(app, token);
+                launchTarget = app.Target;
+            }
+            else launchTarget = alias;
         }
 
-        var launchTarget = AppAliases.TryGetValue(target, out var alias) ? alias : target;
-        if (!Path.IsPathRooted(launchTarget) && Uri.TryCreate(launchTarget, UriKind.Absolute, out var uri))
-        {
-            var allowedUri = uri.Scheme is "https" or "http" ||
-                uri.Scheme.Equals("spotify", StringComparison.OrdinalIgnoreCase) ||
-                uri.Scheme.Equals("ms-settings", StringComparison.OrdinalIgnoreCase);
-            if (!allowedUri || !string.IsNullOrEmpty(uri.UserInfo)) return "Denied: only web URLs and known application links can be opened.";
-            Process.Start(new ProcessStartInfo(launchTarget) { UseShellExecute = true });
-            return $"Opened {launchTarget}.";
-        }
-
-        var extension = Path.GetExtension(launchTarget);
-        if (extension.Equals(".bat", StringComparison.OrdinalIgnoreCase) || extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".ps1", StringComparison.OrdinalIgnoreCase) || extension.Equals(".psm1", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".vbs", StringComparison.OrdinalIgnoreCase) || extension.Equals(".js", StringComparison.OrdinalIgnoreCase))
-            return "Denied: script and command files are not launched as applications.";
-        if (BlockedExecutables.Contains(Path.GetFileName(launchTarget)))
-            return "Denied: command shells and system configuration tools cannot be launched through this action.";
-
-        if ((Directory.Exists(launchTarget) || File.Exists(launchTarget) &&
-             !extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase)) &&
-            !IsInAllowedFolder(launchTarget, settings.AllowedFolders ?? []))
-            return "Denied: opening documents and folders is limited to the enabled folders.";
-
-        var shortcut = File.Exists(launchTarget) ? launchTarget : FindStartMenuShortcut(target, token);
-        launchTarget = shortcut ?? launchTarget;
         try
         {
-            var process = Process.Start(new ProcessStartInfo(launchTarget) { UseShellExecute = true });
-            return process is null ? $"Launch requested for {target}." : $"Started {target} (PID {process.Id}).";
+            if (!Path.IsPathRooted(launchTarget) && Uri.TryCreate(launchTarget, UriKind.Absolute, out var uri))
+            {
+                var allowed = uri.Scheme is "https" or "http" || (isName && uri.Scheme is "spotify" or "ms-settings");
+                if (!allowed || uri.UserInfo.Length != 0)
+                    return UiText.L("Denied: this type of link cannot be opened.", "Denied: такие ссылки нельзя открыть.");
+            }
+            else
+            {
+                var extension = Path.GetExtension(launchTarget);
+                if (BlockedExecutables.Contains(Path.GetFileName(launchTarget)) || IsExecutableScript(extension))
+                    return UiText.L("Denied: launching shells or scripts with this command is disabled.", "Denied: запуск командных оболочек и скриптов через эту команду выключен.");
+                if (!isName && !Path.IsPathFullyQualified(launchTarget))
+                    return UiText.L("Denied: enter the full path.", "Denied: укажи полный путь.");
+                if (!isName && !IsInAllowedFolder(launchTarget, settings.AllowedFolders ?? []))
+                    return UiText.L("Denied: the path is outside the allowed folders.", "Denied: путь находится вне разрешённых папок.");
+                if (!isName && !Directory.Exists(launchTarget) && !File.Exists(launchTarget))
+                    return UiText.L("Denied: the file or folder was not found.", "Denied: файл или папка не найдены.");
+            }
+
+            token.ThrowIfCancellationRequested();
+            using var process = Process.Start(new ProcessStartInfo(launchTarget) { UseShellExecute = true });
+            return UiText.F($"Windows приняла запрос на открытие «{target}».", "Windows accepted the request to open “{0}.”");
         }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException or UnauthorizedAccessException or ArgumentException)
         {
-            return "Denied: Windows could not open that application or target. " + ex.Message;
+            return UiText.L("Denied: Windows could not open “", "Denied: Windows не смогла открыть «") + target + "». " + ex.Message;
         }
+    }
+
+    private static bool IsExecutableScript(string extension) => extension.ToLowerInvariant() is
+        ".bat" or ".cmd" or ".ps1" or ".psm1" or ".vbs" or ".vbe" or ".js" or ".jse" or ".wsf" or ".wsh" or ".hta" or ".com" or ".msc";
+
+    private sealed record AppTarget(string Name, string Target, bool IsPackaged = false);
+
+    private static AppTarget? FindInstalledApp(string query, CancellationToken token, out string[]? ambiguous)
+    {
+        AppTarget[] entries;
+        lock (CatalogLock)
+        {
+            if (AppCatalog is null || DateTimeOffset.UtcNow - AppCatalog.Value.Updated >= StartupCatalogAge)
+                AppCatalog = (DateTimeOffset.UtcNow, ReadInstalledApps(token));
+            entries = AppCatalog.Value.Entries;
+        }
+        var matcher = new DesktopGrounding.NameMatcher(query);
+        var matches = entries.Select(app => (App: app, Score: matcher.Score(app.Name)))
+            .Where(item => item.Score > 0).ToArray();
+        if (matches.Length == 0)
+        {
+            ambiguous = null;
+            return null;
+        }
+        var best = matches.Max(item => item.Score);
+        var selected = matches.Where(item => item.Score == best).Select(item => item.App)
+            .GroupBy(app => app.Name, StringComparer.OrdinalIgnoreCase).Select(group => group.First()).ToArray();
+        ambiguous = selected.Length > 1 ? selected.Take(8).Select(app => app.Name).ToArray() : null;
+        return selected.Length == 1 ? selected[0] : null;
+    }
+
+    private static AppTarget[] ReadInstalledApps(CancellationToken token)
+    {
+        var entries = new List<AppTarget>();
+        foreach (var root in new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)
+        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var shortcut in Directory.EnumerateFiles(root, "*.lnk", new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint
+            }))
+            {
+                token.ThrowIfCancellationRequested();
+                entries.Add(new(Path.GetFileNameWithoutExtension(shortcut), shortcut));
+            }
+        }
+
+        object? shell = null;
+        object? folder = null;
+        object? items = null;
+        try
+        {
+            var shellType = Type.GetTypeFromProgID("Shell.Application");
+            if (shellType is null) return entries.ToArray();
+            shell = Activator.CreateInstance(shellType);
+            if (shell is null) return entries.ToArray();
+            folder = ((dynamic)shell).NameSpace("shell:AppsFolder");
+            if (folder is null) return entries.ToArray();
+            items = ((dynamic)folder).Items();
+            if (items is null) return entries.ToArray();
+            var count = (int)((dynamic)items).Count;
+            for (var index = 0; index < count; index++)
+            {
+                token.ThrowIfCancellationRequested();
+                object? item = null;
+                try
+                {
+                    item = ((dynamic)items).Item(index);
+                    if (item is null) continue;
+                    string? path = ((dynamic)item).Path;
+                    string? name = ((dynamic)item).Name;
+                    // Restrict activation to package IDs supplied by the installed-app catalog.
+                    if (!string.IsNullOrWhiteSpace(name) && path is not null && path.Contains('!') &&
+                        path.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or '!'))
+                        entries.Add(new(name, path, IsPackaged: true));
+                }
+                finally { ReleaseCom(item); }
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or RuntimeBinderException) { }
+        finally
+        {
+            ReleaseCom(items);
+            ReleaseCom(folder);
+            ReleaseCom(shell);
+        }
+        return entries.ToArray();
+    }
+
+    [ComImport, Guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IApplicationActivationManager
+    {
+        [PreserveSig]
+        int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string appUserModelId,
+            [MarshalAs(UnmanagedType.LPWStr)] string? arguments, uint options, out uint processId);
+    }
+
+    private static string StartPackagedApp(AppTarget app, CancellationToken token)
+    {
+        object? manager = null;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            manager = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"))!);
+            if (manager is IApplicationActivationManager activation &&
+                activation.ActivateApplication(app.Target, null, 0, out _) >= 0)
+                return UiText.F($"Windows приняла запрос на открытие «{app.Name}».", "Windows accepted the request to open “{0}.”");
+        }
+        catch (COMException) { }
+        finally { ReleaseCom(manager); }
+        return UiText.F($"Denied: Windows не смогла открыть «{app.Name}».", "Denied: Windows could not open “{0}.”");
+    }
+
+    private static void ReleaseCom(object? value)
+    {
+        if (value is not null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value);
     }
 
     private static bool IsInAllowedFolder(string target, IEnumerable<string> allowedFolders)
@@ -185,68 +328,73 @@ internal static class DesktopControlTools
         return false;
     }
 
-    private static string? FindStartMenuShortcut(string name, CancellationToken token)
-    {
-        var roots = new[]
-        {
-            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)
-        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
-        foreach (var root in roots)
-        {
-            token.ThrowIfCancellationRequested();
-            try
-            {
-                foreach (var shortcut in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories))
-                {
-                    token.ThrowIfCancellationRequested();
-                    var label = Path.GetFileNameWithoutExtension(shortcut);
-                    if (label.Equals(name, StringComparison.OrdinalIgnoreCase)) return shortcut;
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
-        return null;
-    }
-
     private static string FocusWindow(string title, CancellationToken token)
     {
         var window = FindWindow(title, token, out var ambiguous);
-        if (ambiguous is not null) return "Several windows match. Use a more specific title: " + string.Join(" | ", ambiguous);
-        if (window is null) return "Denied: no visible window matches that title.";
-        return ActivateWindow(window);
+        if (ambiguous is not null) return MultipleWindows(ambiguous);
+        if (window is null) return UiText.L("Denied: I could not find a window with that title.", "Denied: не нашла окно с таким названием.");
+        return ActivateWindow(window, token);
     }
 
-    private static string ActivateWindow(WindowInfo window)
+    private static string ActivateWindow(WindowInfo window, CancellationToken token)
     {
-        if (IsIconic(window.Handle)) ShowWindow(window.Handle, SwRestore);
-        if (!SetForegroundWindow(window.Handle) && GetForegroundWindow() != window.Handle)
-            return "Denied: Windows did not allow that window to come to the foreground.";
-        return $"Activated {window.Title}.";
+        token.ThrowIfCancellationRequested();
+        if (!SameWindow(window)) return UiText.L("Denied: the window has already closed.", "Denied: окно уже закрылось.");
+        if (IsIconic(window.Handle) &&
+            (!ShowWindowAsync(window.Handle, SwRestore) || !WaitForWindow(window, () => !IsIconic(window.Handle), token)))
+            return UiText.F($"Denied: окно «{window.Title}» не развернулось.", "Denied: the “{0}” window did not restore.");
+        if (GetForegroundWindow() == window.Handle) return UiText.F($"Окно «{window.Title}» уже открыто.", "The “{0}” window is already open.");
+        _ = SetForegroundWindow(window.Handle);
+        return WaitForWindow(window, () => GetForegroundWindow() == window.Handle, token)
+            ? UiText.F($"Открыла окно «{window.Title}».", "Opened the “{0}” window.")
+            : UiText.F($"Denied: Windows не перевела окно «{window.Title}» на передний план.", "Denied: Windows did not bring the “{0}” window to the front.");
     }
 
     private static string MinimizeWindow(string title, CancellationToken token)
     {
         var window = FindWindow(title, token, out var ambiguous);
-        if (ambiguous is not null) return "Several windows match. Use a more specific title: " + string.Join(" | ", ambiguous);
-        if (window is null) return "Denied: no visible window matches that title.";
-        ShowWindow(window.Handle, SwMinimize);
-        return IsIconic(window.Handle)
-            ? $"Minimized {window.Title}."
-            : $"Denied: Windows could not minimize {window.Title}.";
+        if (ambiguous is not null) return MultipleWindows(ambiguous);
+        if (window is null) return UiText.L("Denied: I could not find a window with that title.", "Denied: не нашла окно с таким названием.");
+        token.ThrowIfCancellationRequested();
+        if (!SameWindow(window)) return UiText.L("Denied: the window has already closed.", "Denied: окно уже закрылось.");
+        if (IsIconic(window.Handle)) return UiText.F($"Окно «{window.Title}» уже свёрнуто.", "The “{0}” window is already minimized.");
+        return ShowWindowAsync(window.Handle, SwMinimize) && WaitForWindow(window, () => IsIconic(window.Handle), token)
+            ? UiText.F($"Свернула окно «{window.Title}».", "Minimized the “{0}” window.")
+            : UiText.F($"Denied: окно «{window.Title}» не свернулось.", "Denied: the “{0}” window did not minimize.");
     }
 
     private static string CloseWindow(string title, Func<string, string, bool> confirmAction, CancellationToken token)
     {
         var window = FindWindow(title, token, out var ambiguous);
-        if (ambiguous is not null) return "Several windows match. Use a more specific title: " + string.Join(" | ", ambiguous);
-        if (window is null) return "Denied: no visible window matches that title.";
-        if (window.ProcessId == (uint)Environment.ProcessId) return "Denied: Rarity cannot close its own window through this action.";
-        if (!confirmAction("Закрытие окна", $"Закрыть окно «{window.Title}»? Приложение может показать собственный запрос о сохранении."))
-            return "User declined closing that window.";
+        if (ambiguous is not null) return MultipleWindows(ambiguous);
+        if (window is null) return UiText.L("Denied: I could not find a window with that title.", "Denied: не нашла окно с таким названием.");
+        if (window.ProcessId == (uint)Environment.ProcessId) return UiText.L("Denied: Rarity cannot close her own windows with this command.", "Denied: Рарити не закрывает собственные окна этой командой.");
+        if (!confirmAction(UiText.L("Close window", "Закрытие окна"), UiText.F($"Закрыть окно «{window.Title}»? Приложение может показать собственный запрос о сохранении.", "Close “{0}”? The application may prompt you to save your work.")))
+            return UiText.L("Denied: closing the window was canceled.", "Denied: закрытие окна отменено.");
+        token.ThrowIfCancellationRequested();
+        if (!SameWindow(window)) return UiText.L("Denied: the window has already closed.", "Denied: окно уже закрылось.");
         return PostMessage(window.Handle, WmClose, IntPtr.Zero, IntPtr.Zero)
-            ? $"Close requested for {window.Title}. The app may ask whether to save changes."
-            : "Denied: Windows could not send the close request.";
+            ? UiText.F($"Отправила окну «{window.Title}» команду закрытия.", "Sent a close request to the “{0}” window.")
+            : UiText.L("Denied: Windows did not accept the close request.", "Denied: Windows не приняла команду закрытия.");
+    }
+
+    private static string MultipleWindows(IEnumerable<string> candidates) =>
+        UiText.L("Denied: several windows matched. Specify the title: ", "Denied: нашла несколько окон. Уточни название: ") + string.Join(" | ", candidates);
+
+    private static bool SameWindow(WindowInfo window) =>
+        IsWindow(window.Handle) && GetWindowThreadProcessId(window.Handle, out var process) != 0 && process == window.ProcessId;
+
+    private static bool WaitForWindow(WindowInfo window, Func<bool> reached, CancellationToken token)
+    {
+        var start = Stopwatch.GetTimestamp();
+        while (SameWindow(window))
+        {
+            token.ThrowIfCancellationRequested();
+            if (reached()) return true;
+            if (Stopwatch.GetElapsedTime(start) >= WindowStateWait) break;
+            token.WaitHandle.WaitOne(15);
+        }
+        return false;
     }
 
     internal sealed record WindowInfo(IntPtr Handle, string Title, string ProcessName, uint ProcessId);
@@ -254,10 +402,12 @@ internal static class DesktopControlTools
     internal static List<WindowInfo> GetWindows(CancellationToken token)
     {
         var windows = new List<WindowInfo>();
+        var processes = new Dictionary<uint, string>();
         EnumWindows((hwnd, _) =>
         {
             if (token.IsCancellationRequested) return false;
-            if (!IsWindowVisible(hwnd)) return true;
+            if (!IsWindowVisible(hwnd) ||
+                DwmGetWindowAttribute(hwnd, DwmwaCloaked, out var cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
             var length = GetWindowTextLength(hwnd);
             if (length <= 0) return true;
             var title = new StringBuilder(Math.Min(length + 1, 2048));
@@ -265,9 +415,14 @@ internal static class DesktopControlTools
             var text = title.ToString().Trim();
             if (text.Length == 0) return true;
             GetWindowThreadProcessId(hwnd, out var processId);
-            var processName = "unknown";
-            try { using var process = Process.GetProcessById((int)processId); processName = process.ProcessName; }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            if (processId == 0) return true;
+            if (!processes.TryGetValue(processId, out var processName))
+            {
+                processName = "unknown";
+                try { using var process = Process.GetProcessById((int)processId); processName = process.ProcessName; }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception) { }
+                processes.Add(processId, processName);
+            }
             windows.Add(new(hwnd, text, processName, processId));
             return windows.Count < 300;
         }, IntPtr.Zero);
@@ -275,12 +430,19 @@ internal static class DesktopControlTools
         return windows;
     }
 
-    private static WindowInfo? FindWindow(string title, CancellationToken token, out string[]? ambiguous)
+    internal static WindowInfo? FindWindow(string title, CancellationToken token, out string[]? ambiguous)
     {
         ambiguous = null;
-        if (title.Length is < 1 or > 200) return null;
-        var ranked = GetWindows(token).Select(window => (Window: window, Score: Math.Max(
-            DesktopGrounding.MatchName(title, window.Title), DesktopGrounding.MatchName(title, window.ProcessName))))
+        if (title.Length > 200) return null;
+        var windows = GetWindows(token);
+        if (title.ToLowerInvariant() is "" or "текущее" or "текущее окно" or "активное окно" or "current" or "current window" or "active window")
+        {
+            var foreground = GetForegroundWindow();
+            return windows.FirstOrDefault(window => window.Handle == foreground && window.ProcessId != (uint)Environment.ProcessId)
+                ?? windows.FirstOrDefault(window => window.ProcessId != (uint)Environment.ProcessId && !IsIconic(window.Handle));
+        }
+        var matcher = new DesktopGrounding.NameMatcher(title);
+        var ranked = windows.Select(window => (Window: window, Score: RankWindow(title, matcher, window)))
             .Where(item => item.Score > 0).ToArray();
         if (ranked.Length == 0) return null;
         var best = ranked.Max(item => item.Score);
@@ -290,57 +452,116 @@ internal static class DesktopControlTools
         return null;
     }
 
-    internal static DesktopGrounding.MatchResult FindWindowPoint(string title, int? monitor, CancellationToken token)
+    private static int RankWindow(string query, DesktopGrounding.NameMatcher matcher, WindowInfo window)
+    {
+        if (window.Title.Equals(query, StringComparison.OrdinalIgnoreCase)) return 8;
+        if (window.ProcessName.Equals(query, StringComparison.OrdinalIgnoreCase)) return 7;
+        var title = matcher.Score(window.Title);
+        var process = matcher.Score(window.ProcessName);
+        if (process > 0 && title > 0) return title + process;
+        return Math.Max(title, process);
+    }
+
+    internal static DesktopGrounding.MatchResult FindWindowPoint(string title, int? monitor, CancellationToken token,
+        bool requireExposed = true)
     {
         var window = FindWindow(title, token, out var ambiguous);
-        if (window is null) return new(null, Ambiguous: ambiguous is not null);
-        if (IsIconic(window.Handle)) return new(null);
-        var bounds = DesktopScreens.GetWindowBounds(window.Handle);
-        var displays = DesktopScreens.GetMonitorAreas().Select(d => d.Bounds).ToArray();
-        if (monitor is { } index && ScreenTools.GetMonitor(index) is { } requested) displays = [requested];
-        foreach (var y in new[] { .5, .15, .85 })
-        foreach (var x in new[] { .5, .15, .85 })
+        if (window is null)
+            return new(null, Ambiguous: ambiguous is not null) { Failure = UiText.L("I could not find a window with that title.", "Не нашла окно с таким названием.") };
+        if (IsIconic(window.Handle))
+            return new(null) { Failure = UiText.L("This window is minimized. Restore it first.", "Это окно свёрнуто. Сначала разверни его.") };
+
+        ScreenRect bounds;
+        try { bounds = DesktopScreens.GetWindowBounds(window.Handle); }
+        catch (InvalidOperationException)
         {
-            var px = bounds.Left + (int)Math.Round(bounds.Width * x);
-            var py = bounds.Top + (int)Math.Round(bounds.Height * y);
-            if (displays.Any(d => DesktopGrounding.Contains(d, px, py)) &&
-                DesktopGrounding.RootAt(px, py) == window.Handle)
-                return new(new DesktopGrounding.Hit(px, py, window.Title, window.Handle));
+            return new(null) { Failure = UiText.L("The window is no longer available.", "Окно уже недоступно.") };
         }
-        return new(null);
+        var displays = DesktopScreens.GetMonitorAreas().Select(d => d.Bounds).ToArray();
+        if (monitor is { } index)
+        {
+            if (ScreenTools.GetMonitor(index) is not { } requested)
+                return new(null) { Failure = UiText.L("That monitor is unavailable.", "Указанный монитор недоступен.") };
+            displays = [requested];
+        }
+        var intersections = displays.Where(bounds.Intersects)
+            .Select(display => new ScreenRect(Math.Max(bounds.Left, display.Left), Math.Max(bounds.Top, display.Top),
+                Math.Min(bounds.Right, display.Right), Math.Min(bounds.Bottom, display.Bottom)))
+            .OrderByDescending(rect => (long)rect.Width * rect.Height);
+
+        foreach (var visible in intersections)
+        {
+            // Moving the character to a real window's bounds is valid even while another window covers it.
+            // Input still requires a point where Windows reports the intended HWND as the hit-test target.
+            if (!requireExposed && SameWindow(window) && !IsIconic(window.Handle))
+                return new(new DesktopGrounding.Hit(visible.Left + visible.Width / 2, visible.Top + visible.Height / 2,
+                    window.Title, window.Handle));
+
+            foreach (var y in WindowSampleFractions)
+            foreach (var x in WindowSampleFractions)
+            {
+                token.ThrowIfCancellationRequested();
+                var px = visible.Left + (int)Math.Round((visible.Width - 1) * x);
+                var py = visible.Top + (int)Math.Round((visible.Height - 1) * y);
+                if (DesktopGrounding.RootAt(px, py) == window.Handle && SameWindow(window))
+                    return new(new DesktopGrounding.Hit(px, py, window.Title, window.Handle)
+                        { NativeChild = DesktopGrounding.ChildAt(px, py) });
+            }
+        }
+        return new(null) { Failure = UiText.L("I can’t see this window on that display. Another window may be covering it.", "Не вижу это окно на указанном экране. Возможно, его закрывает другое окно.") };
     }
+
+    private static readonly double[] WindowSampleFractions = [.5, .15, .85, .03, .97];
 
     private static string ClickAt(JsonElement args, Func<string, string, bool> confirmAction, CancellationToken token)
     {
-        if (!TryScreenPoint(args, out var x, out var y)) return "Denied: provide valid screen x and y values from 0 to 1000.";
+        var button = args.TryGetProperty("button", out var raw) && raw.ValueKind == JsonValueKind.String
+            ? raw.GetString()?.ToLowerInvariant() : "left";
+        uint[]? flags = button switch
+        {
+            "right" => [MouseRightDown, MouseRightUp],
+            "double" => [MouseLeftDown, MouseLeftUp, MouseLeftDown, MouseLeftUp],
+            "left" or null or "" => [MouseLeftDown, MouseLeftUp],
+            _ => null
+        };
+        if (flags is null) return UiText.L("Denied: choose a left, right, or double click.", "Denied: укажи тип нажатия: левое, правое или двойное.");
+        if (!TryScreenPoint(args, out var x, out var y)) return UiText.L("Denied: the target is off-screen or the window under it has changed.", "Denied: точка вне экрана или окно под ней изменилось.");
+        var root = DesktopGrounding.RootAt(x, y);
+        var child = DesktopGrounding.ChildAt(x, y);
+        if (!StillAtPoint(args, x, y, root, child)) return UiText.L("Denied: the item under the target has changed.", "Denied: элемент под целью уже изменился.");
         var label = args.TryGetProperty("target_name", out var target) && target.ValueKind == JsonValueKind.String
             ? target.GetString() ?? "" : "";
         var sensitive = System.Text.RegularExpressions.Regex.IsMatch(label,
             @"(?i)удал|стереть|очист|сброс|отправ|купить|оплат|грохни|delete|erase|clear|reset|send|purchase|pay now");
-        if (sensitive)
-        {
-            var root = DesktopGrounding.RootAt(x, y);
-            if (!confirmAction("Подтверждение нажатия", $"Нажать «{label}»?")) return "Denied: нажатие отменено.";
-            if (root == IntPtr.Zero || DesktopGrounding.RootAt(x, y) != root)
-                return "Denied: окно под целью изменилось. Повтори команду.";
-        }
-        if (MouseButtonHeld()) return "Denied: the mouse is already held; click cancelled.";
+        if (sensitive && !confirmAction(UiText.L("Confirm click", "Подтверждение нажатия"), UiText.F($"Нажать «{label}»?", "Click “{0}”?")))
+            return UiText.L("Denied: click canceled.", "Denied: нажатие отменено.");
+
         token.ThrowIfCancellationRequested();
-        if (!MoveToPoint(x, y)) return "Denied: Windows did not place the pointer at the click location.";
-        var button = args.TryGetProperty("button", out var raw) && raw.ValueKind == JsonValueKind.String ? raw.GetString() : "left";
-        var flags = button?.ToLowerInvariant() switch
-        {
-            "right" => new[] { MouseRightDown, MouseRightUp },
-            "double" => new[] { MouseLeftDown, MouseLeftUp, MouseLeftDown, MouseLeftUp },
-            "left" or null or "" => new[] { MouseLeftDown, MouseLeftUp },
-            _ => null
-        };
-        if (flags is null) return "Denied: button must be left, right, or double.";
-        var inputs = flags.Select(flag => new Input { Type = InputMouse, Data = new InputUnion { Mouse = new MouseInput { Flags = flag } } }).ToArray();
-        return SendInputs(inputs)
-            ? $"{(button ?? "left")} click sent at ({x}, {y})."
-            : "Denied: Windows rejected the click.";
+        if (ScreenTools.MouseButtonHeld) return UiText.L("Denied: a mouse button is already pressed.", "Denied: кнопка мыши уже нажата.");
+        if (!StillAtPoint(args, x, y, root, child) || !MoveToPoint(x, y) ||
+            !StillAtPoint(args, x, y, root, child))
+            return UiText.L("Denied: the item under the target changed, so the click was canceled.", "Denied: элемент под целью изменился, нажатие отменено.");
+
+        var inputs = flags.Select(MouseEvent).ToArray();
+        var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+        if (sent == inputs.Length)
+            return AiToolRegistry.ReadTargetLabel(args) is { } display ? UiText.F($"Нажала на «{display}».", "Clicked “{0}.”") : UiText.L("Clicked the requested spot.", "Нажала в указанном месте.");
+        // When Windows accepts only the first event in a pair, release the synthetic press.
+        if (sent % 2 == 1) SendInputs([MouseEvent(flags[1])]);
+        return UiText.L("Denied: Windows did not accept the click.", "Denied: Windows не приняла нажатие.");
     }
+
+    private static bool StillAtPoint(JsonElement args, int x, int y, IntPtr root, IntPtr child)
+    {
+        if (root == IntPtr.Zero || DesktopGrounding.RootAt(x, y) != root ||
+            DesktopGrounding.ChildAt(x, y) != child) return false;
+        return !args.TryGetProperty("expected_child", out var expected) ||
+            expected.ValueKind == JsonValueKind.Number && expected.TryGetInt64(out var handle) &&
+            (handle == 0 || child.ToInt64() == handle);
+    }
+
+    private static Input MouseEvent(uint flags) =>
+        new() { Type = InputMouse, Data = new InputUnion { Mouse = new MouseInput { Flags = flags } } };
 
     private static string ScrollAt(JsonElement args, CancellationToken token)
     {
@@ -348,9 +569,13 @@ internal static class DesktopControlTools
             raw.ValueKind != JsonValueKind.Number || !raw.TryGetInt32(out var delta) || delta is < -1200 or > 1200 || delta == 0)
             return "Denied: provide valid x/y values and a nonzero scroll delta from -1200 to 1200.";
         token.ThrowIfCancellationRequested();
-        if (!MoveToPoint(x, y)) return "Denied: Windows did not place the pointer at the scroll location.";
+        var root = DesktopGrounding.RootAt(x, y);
+        var child = DesktopGrounding.ChildAt(x, y);
+        if (!StillAtPoint(args, x, y, root, child) || !MoveToPoint(x, y) ||
+            !StillAtPoint(args, x, y, root, child)) return UiText.L("Denied: the scroll target is unavailable.", "Denied: точка прокрутки недоступна.");
         var input = new Input { Type = InputMouse, Data = new InputUnion { Mouse = new MouseInput { MouseData = unchecked((uint)delta), Flags = MouseWheel } } };
-        return SendInputs([input]) ? $"Scrolled at ({x}, {y}) by {delta}." : "Denied: Windows rejected the scroll.";
+        var direction = delta > 0 ? UiText.L("up", "вверх") : UiText.L("down", "вниз");
+        return SendInputs([input]) ? UiText.F($"Прокрутила {direction}.", "Scrolled {0}.") : UiText.L("Denied: Windows did not accept the scroll.", "Denied: Windows не приняла прокрутку.");
     }
 
     private static bool TryScreenPoint(JsonElement args, out int x, out int y)
@@ -365,15 +590,14 @@ internal static class DesktopControlTools
         ScreenTools.SetPosition(new ScreenTools.NativePoint { X = x, Y = y }) &&
         ScreenTools.TryGetPosition(out var actual) && actual.X == x && actual.Y == y;
 
-    private static bool MouseButtonHeld() => GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0 || GetAsyncKeyState(4) < 0;
-
     private static string TypeText(string text, CancellationToken token)
     {
         if (text.Length > 4000 || text.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')))
             return "Denied: text is too long or contains unsupported control characters.";
-        if (text.Length == 0) return "Nothing to type.";
+        if (text.Length == 0) return UiText.L("There is no text to type.", "Текст для ввода пуст.");
         token.ThrowIfCancellationRequested();
-        var foreground = GetForegroundTitle();
+        var foregroundHandle = GetForegroundWindow();
+        var foreground = GetForegroundTitle(foregroundHandle);
         var inputs = new List<Input>(text.Length * 2);
         foreach (var character in text)
         {
@@ -391,7 +615,8 @@ internal static class DesktopControlTools
                 inputs.Add(UnicodeInput(character, KeyUp));
             }
         }
-        return SendInputs(inputs.ToArray()) ? $"Typed {text.Length} characters into {foreground}." : "Denied: Windows rejected text input (the target may be elevated).";
+        if (GetForegroundWindow() != foregroundHandle) return UiText.L("Denied: the active window has changed.", "Denied: активное окно изменилось.");
+        return SendInputs(inputs.ToArray()) ? UiText.F($"Ввела текст в {foreground}.", "Typed text into {0}.") : UiText.L("Denied: Windows did not accept the text input.", "Denied: Windows не приняла ввод текста.");
     }
 
     private static string PressKeys(JsonElement args, Func<string, string, bool> confirmAction, CancellationToken token)
@@ -411,12 +636,15 @@ internal static class DesktopControlTools
         if (regular.Length == 0 || regular.Length > 2 || regular.Any(key => key == 0x2E && modifiers.Contains((ushort)0x11) && modifiers.Contains((ushort)0x12)) ||
             regular.Contains((ushort)0x73) && modifiers.Contains((ushort)0x12))
             return "Denied: unsafe or incomplete key combination.";
-        if (regular.Contains((ushort)0x2E) && !confirmAction("Подтверждение удаления", $"Разрешить нажатие DELETE в окне {GetForegroundTitle()}? Это может удалить выбранный файл."))
-            return "User declined the delete key action.";
+        var foregroundHandle = GetForegroundWindow();
+        var foreground = GetForegroundTitle(foregroundHandle);
+        if (regular.Contains((ushort)0x2E) && !confirmAction(UiText.L("Confirm deletion", "Подтверждение удаления"), UiText.F($"Разрешить нажатие DELETE в окне {foreground}? Это может удалить выбранный файл.", "Allow pressing Delete in {0}? This may delete the selected file.")))
+            return UiText.L("Denied: pressing Delete was canceled.", "Denied: нажатие DELETE отменено.");
         token.ThrowIfCancellationRequested();
+        if (GetForegroundWindow() != foregroundHandle) return UiText.L("Denied: the active window has changed.", "Denied: активное окно изменилось.");
         var ordered = modifiers.Concat(regular).ToArray();
         var inputs = ordered.Select(key => KeyInput(key, 0)).Concat(ordered.Reverse().Select(key => KeyInput(key, KeyUp))).ToArray();
-        return SendInputs(inputs) ? $"Pressed {string.Join("+", names)} in {GetForegroundTitle()}." : "Denied: Windows rejected key input.";
+        return SendInputs(inputs) ? UiText.F($"Нажала {string.Join("+", names)} в {foreground}.", "Pressed {0} in {1}.") : UiText.L("Denied: Windows did not accept the keystroke.", "Denied: Windows не приняла нажатие клавиш.");
     }
 
     internal static bool TryVirtualKey(string name, out ushort key)
@@ -456,13 +684,12 @@ internal static class DesktopControlTools
     private static Input UnicodeInput(char value, uint flags) => new() { Type = InputKeyboard, Data = new InputUnion { Keyboard = new KeyboardInput { ScanCode = value, Flags = KeyUnicode | flags } } };
     private static bool SendInputs(Input[] inputs) => inputs.Length > 0 && SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == inputs.Length;
 
-    private static string GetForegroundTitle()
+    private static string GetForegroundTitle(IntPtr hwnd)
     {
-        var hwnd = GetForegroundWindow();
         var length = GetWindowTextLength(hwnd);
-        if (hwnd == IntPtr.Zero || length <= 0) return "the foreground window";
+        if (hwnd == IntPtr.Zero || length <= 0) return UiText.L("the active window", "активном окне");
         var title = new StringBuilder(Math.Min(length + 1, 2048));
         GetWindowText(hwnd, title, title.Capacity);
-        return string.IsNullOrWhiteSpace(title.ToString()) ? "the foreground window" : $"‘{title}’";
+        return string.IsNullOrWhiteSpace(title.ToString()) ? UiText.L("the active window", "активном окне") : $"‘{title}’";
     }
 }

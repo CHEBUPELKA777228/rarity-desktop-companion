@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Rarity.Desktop.Services;
 
@@ -42,7 +43,7 @@ internal sealed class MemoryStore
     }
     public MemoryItem Add(string text, string category = "Общее", int priority = 1)
     {
-        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("Текст воспоминания не может быть пустым.", nameof(text));
+        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException(UiText.L("Memory text cannot be empty.", "Текст воспоминания не может быть пустым."), nameof(text));
         var existingOrNew = AddMany([(text, category, priority)]);
         return existingOrNew.FirstOrDefault() ?? List().First(x => Normalize(x.Text) == Normalize(text));
     }
@@ -89,33 +90,41 @@ internal sealed class MemoryStore
             CacheItems([]);
         }
     }
-    public IReadOnlyList<MemoryItem> SearchRelevant(string query, int limit = 8)
+    public IReadOnlyList<MemoryItem> SearchRelevant(string query, string? previousUserText = null, int limit = 8)
     {
         if (!Settings.Enabled) return [];
-        var terms = Terms(query);
-        if (terms.Length == 0) return [];
+        var terms = MemoryText.Terms(query);
+        var browseMemory = MemoryText.IsRecallRequest(query);
+        var priorTerms = MemoryText.Terms(previousUserText ?? "");
         lock (gate)
         {
             _ = ReadItems();
             if (cachedById is null) return [];
             var matchesById = new Dictionary<Guid, int>();
-            foreach (var term in terms)
-                if (tokenIndex.TryGetValue(term, out var ids))
-                    foreach (var id in ids) matchesById[id] = matchesById.GetValueOrDefault(id) + 1;
+            void Score(IEnumerable<string> keys, int weight)
+            {
+                foreach (var term in keys)
+                    if (tokenIndex.TryGetValue(term, out var ids))
+                        foreach (var id in ids) matchesById[id] = matchesById.GetValueOrDefault(id) + weight;
+            }
+            Score(terms, 5);
+            Score(priorTerms.Except(terms, StringComparer.Ordinal), 1);
+            if (browseMemory)
+                foreach (var item in cachedItems!.TakeLast(limit * 3))
+                    matchesById.TryAdd(item.Id, 0);
             foreach (var id in priorityIndex) matchesById.TryAdd(id, 0);
             return matchesById
                 .Select(match => (Item: cachedById[match.Key], Matches: match.Value))
-                .OrderByDescending(x => x.Matches * 4 + x.Item.Priority)
+                .Where(x => MemoryText.CanUse(x.Item.Text))
+                .OrderByDescending(x => x.Matches + x.Item.Priority)
                 .ThenByDescending(x => x.Item.UpdatedUtc ?? x.Item.CreatedUtc)
                 .Take(limit).Select(x => x.Item).ToArray();
         }
     }
     private static string Normalize(string value) => string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
-    private static string[] Terms(string text) => System.Text.RegularExpressions.Regex.Split(text.ToLowerInvariant(), @"[^\p{L}\p{N}]+")
-        .Where(x => x.Length >= 3).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     private static void IndexItem(MemoryItem item)
     {
-        foreach (var term in Terms(item.Category + " " + item.Text))
+        foreach (var term in MemoryText.Terms(item.Category + " " + item.Text))
         {
             if (!tokenIndex.TryGetValue(term, out var ids)) tokenIndex[term] = ids = [];
             ids.Add(item.Id);
@@ -198,4 +207,31 @@ internal sealed class MemoryStore
         Directory.CreateDirectory(Folder);
         var tmp = path + ".tmp"; File.WriteAllText(tmp, JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true })); File.Move(tmp, path, true);
     }
+}
+
+internal static class MemoryText
+{
+    private static readonly Regex Words = new(@"[\p{L}\p{N}]+", RegexOptions.Compiled);
+    private static readonly Regex Ending = new(@"(?<=[а-я]{4})(?:иями|ами|ями|ыми|ими|ого|ему|ому|ией|иям|иях|ой|ая|ай|ые|ий|ый|ою|ие|у|ю|е|а|я|ы|и|о)$", RegexOptions.Compiled);
+    private static readonly Regex Recall = new(@"\b(?:помнишь|помнишь ли|помнила|вспомни|обсуждали|друг(?:ом|их) чат\w*|прошл\w+ (?:чат\w*|раз)|remember|recall|we discussed|previous chat|last time)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Sensitive = new(@"(?i)\b(?:парол\w*|секретн\w*|(?:api|апи)[ -]?(?:key\w*|ключ\w*)|токен\w*|password\w*|secret\w*|passphrase|bearer|private key|cvv|cvc|sk_[a-z0-9_-]+|kl_live_[a-z0-9_-]+|sk-[a-z0-9_-]+)\b|\b(?:\d[ -]?){13,19}\b", RegexOptions.Compiled);
+    private static readonly Regex SelfFact = new(@"^(?:(?:теперь\s+)?(?:я\s+)?(?:больше не\s+)?(?:предпочитаю|пользуюсь|использую|работаю с|разрабатываю|делаю проект)|мне\s+(?:нравится|удобнее|лучше подходит)|мой\s+проект|для моего проекта|i\s+(?:prefer|use|work with|am building)|my project)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly HashSet<string> StopWords = new(
+        "как что где чем она они это этот эта там тут здесь меня мне мои мой моя его для про при был была были есть будет сейчас просто можешь можно надо нужно очень ещё тоже такой какой какие помнишь вспомни скажи расскажи обсуждали прошлый чат чате чатах remember recall about what where when which could would should can you your this that the and for with from have has was were previous last time chat chats".Split(' '),
+        StringComparer.Ordinal);
+
+    internal static bool IsRecallRequest(string text) => Recall.IsMatch(text);
+    internal static bool CanUse(string text) => !string.IsNullOrWhiteSpace(text) && !Sensitive.IsMatch(text);
+    internal static string? UserFact(string text)
+    {
+        var statement = text.Trim();
+        return statement.Length is >= 12 and <= 400 && !statement.Contains('?') &&
+            CanUse(statement) && SelfFact.IsMatch(statement) ? statement : null;
+    }
+
+    internal static string[] Terms(string text) => Words.Matches(text.ToLowerInvariant().Replace('ё', 'е'))
+        .Select(match => match.Value)
+        .Where(word => word.Length >= 3 && !StopWords.Contains(word))
+        .Select(word => Ending.Replace(word, ""))
+        .Distinct(StringComparer.Ordinal).ToArray();
 }

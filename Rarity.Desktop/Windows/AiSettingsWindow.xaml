@@ -1,8 +1,8 @@
 <Window x:Class="Rarity.Desktop.Windows.AiSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:Rarity.Desktop.Localization" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Rarity — AI Core" Width="780" Height="840" MinWidth="680" MinHeight="720"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="True"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
   <Window.Resources>
@@ -50,38 +50,47 @@
       <StackPanel>
         <TextBlock Text="RARITY  /  AI CORE" Style="{StaticResource EyebrowText}"/>
         <TextBlock Text="AI Core" FontSize="24" FontWeight="SemiBold" Margin="0,2,0,0"/>
-        <TextBlock Text="Подключение локальной модели или OpenAI-совместимого API" Style="{StaticResource LabelText}" FontSize="13" Margin="0,4,0,0"/>
+        <TextBlock Text="{loc:Label ConnectALocalModelOrAnOpenai}" Style="{StaticResource LabelText}" FontSize="13" Margin="0,4,0,0"/>
       </StackPanel>
     </Border>
 
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
       <StackPanel MaxWidth="700" Margin="28,18,28,12">
 
-        <!-- Подключение -->
         <Border Style="{StaticResource Section}"><StackPanel>
-          <TextBlock Text="Подключение" Style="{StaticResource SectionTitle}"/>
-          <TextBlock Text="Провайдер" Style="{StaticResource Field}"/>
+          <TextBlock Text="{loc:Label Appearance}" Style="{StaticResource SectionTitle}"/>
+          <TextBlock Text="{loc:Label InterfaceLanguage}" Style="{StaticResource Field}"/>
+          <ComboBox x:Name="LanguageBox" SelectionChanged="OnDisplayChanged" HorizontalAlignment="Left" MinWidth="180">
+            <ComboBoxItem Content="English" Tag="en"/>
+            <ComboBoxItem Content="Русский" Tag="ru"/>
+          </ComboBox>
+          <CheckBox x:Name="ShowSpeechBubbleBox" Content="{loc:Label ShowAReplyBubbleAboveTheCharacter}" Click="OnDisplayChanged" Margin="0,6,0,0"/>
+        </StackPanel></Border>
+
+        <Border Style="{StaticResource Section}"><StackPanel>
+          <TextBlock Text="{loc:Label Connection}" Style="{StaticResource SectionTitle}"/>
+          <TextBlock Text="{loc:Label Provider}" Style="{StaticResource Field}"/>
           <ComboBox x:Name="ProviderBox" SelectionChanged="OnProviderChanged">
             <ComboBoxItem Content="Local AI — LM Studio" Tag="Local"/>
-            <ComboBoxItem Content="API — внешний совместимый сервер" Tag="Api"/>
+            <ComboBoxItem Content="{loc:Label ApiExternalCompatibleServer}" Tag="Api"/>
           </ComboBox>
 
-          <TextBlock Text="URL сервера" Style="{StaticResource Field}"/>
+          <TextBlock Text="{loc:Label ServerUrl}" Style="{StaticResource Field}"/>
           <TextBox x:Name="BaseUrlBox"/>
 
-          <TextBlock Text="Модель" Style="{StaticResource Field}"/>
+          <TextBlock Text="{loc:Label Model}" Style="{StaticResource Field}"/>
           <DockPanel LastChildFill="True">
-            <Button x:Name="LoadModelsButton" DockPanel.Dock="Right" Content="Загрузить модели" Click="OnLoadModels" Margin="8,5,0,12"/>
+            <Button x:Name="LoadModelsButton" DockPanel.Dock="Right" Content="{loc:Label LoadModels}" Click="OnLoadModels" Margin="8,5,0,12"/>
             <ComboBox x:Name="ModelBox" IsEditable="True" IsTextSearchEnabled="False"/>
           </DockPanel>
 
-          <TextBlock Text="API-ключ (обязателен для API, защищён Windows DPAPI)" Style="{StaticResource Field}"/>
+          <TextBlock Text="{loc:Label ApiKeyRequiredForApiAccessProtected}" Style="{StaticResource Field}"/>
           <PasswordBox x:Name="ApiKeyBox"/>
         </StackPanel></Border>
 
         <!-- Генерация -->
         <Border Style="{StaticResource Section}"><StackPanel>
-          <TextBlock Text="Генерация" Style="{StaticResource SectionTitle}"/>
+          <TextBlock Text="{loc:Label Generation}" Style="{StaticResource SectionTitle}"/>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -94,98 +103,168 @@
               <TextBox x:Name="TopPBox"/>
             </StackPanel>
             <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,12,0">
-              <TextBlock Text="Максимум токенов" Style="{StaticResource Field}"/>
+              <TextBlock Text="{loc:Label MaximumTokens}" Style="{StaticResource Field}"/>
               <TextBox x:Name="MaxTokensBox"/>
             </StackPanel>
             <StackPanel Grid.Row="1" Grid.Column="1">
-              <TextBlock Text="Контекст модели (токенов)" Style="{StaticResource Field}"/>
+              <TextBlock Text="{loc:Label ModelContextTokens}" Style="{StaticResource Field}"/>
               <TextBox x:Name="ContextLengthBox"/>
             </StackPanel>
             <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,12,0">
-              <TextBlock Text="Таймаут (секунд)" Style="{StaticResource Field}"/>
+              <TextBlock Text="{loc:Label TimeoutSeconds}" Style="{StaticResource Field}"/>
               <TextBox x:Name="TimeoutBox"/>
             </StackPanel>
-            <CheckBox x:Name="StreamingBox" Grid.Row="2" Grid.Column="1" Content="Потоковый ответ (streaming)" VerticalAlignment="Center" Margin="0,8,0,0"/>
+            <CheckBox x:Name="StreamingBox" Grid.Row="2" Grid.Column="1" Content="{loc:Label StreamResponses}" VerticalAlignment="Center" Margin="0,8,0,0"/>
           </Grid>
         </StackPanel></Border>
 
         <!-- Проверка соединения -->
         <Border Style="{StaticResource Section}"><StackPanel>
-          <TextBlock Text="Проверка соединения" Style="{StaticResource SectionTitle}"/>
+          <TextBlock Text="{loc:Label ConnectionTest}" Style="{StaticResource SectionTitle}"/>
           <TextBox x:Name="TestOutputBox" Height="112" Margin="0,0,0,10" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas" FontSize="12"/>
-          <TextBlock x:Name="StatusText" Text="Настройки ещё не сохранены" Style="{StaticResource Hint}"/>
+          <TextBlock x:Name="StatusText" Text="{loc:Label SettingsHaveNotBeenSaved}" Style="{StaticResource Hint}"/>
         </StackPanel></Border>
 
         <!-- Persona, память, контекст -->
         <Border Style="{StaticResource Section}"><StackPanel>
-          <TextBlock Text="Persona, память и контекст" Style="{StaticResource SectionTitle}"/>
-          <WrapPanel Margin="0,0,0,12"><Button Content="Личность Рарити…" Click="OnPersona"/><Button Content="Управление памятью…" Click="OnMemory"/></WrapPanel>
-          <CheckBox x:Name="ActiveWindowBox" Content="Передавать модели активное приложение и заголовок окна"/>
-          <TextBlock Text="Передаёт название активного окна." Style="{StaticResource Hint}" Margin="26,2,0,10"/>
+          <TextBlock Text="{loc:Label PersonaMemoryAndContext}" Style="{StaticResource SectionTitle}"/>
+          <WrapPanel Margin="0,0,0,12"><Button Content="{loc:Label RaritysPersona}" Click="OnPersona"/><Button Content="{loc:Label ManageMemory}" Click="OnMemory"/></WrapPanel>
+          <CheckBox x:Name="ActiveWindowBox" Content="{loc:Label ShareTheActiveApplicationAndWindowTitle}"/>
+          <TextBlock Text="{loc:Label SharesTheActiveWindowTitle}" Style="{StaticResource Hint}" Margin="26,2,0,10"/>
         </StackPanel></Border>
 
         <!-- Инструменты -->
         <Border Style="{StaticResource Section}"><StackPanel>
-          <TextBlock Text="Инструменты персонажа" Style="{StaticResource SectionTitle}"/>
-          <CheckBox x:Name="CharacterToolsBox" Content="Разрешить безопасные действия: состояние, время и открыть чат"/>
-          <CheckBox x:Name="AnimationToolsBox" Content="Разрешить смену выражения и анимацию"/>
-          <CheckBox x:Name="MovementToolsBox" Content="Разрешить перемещение персонажа" Margin="0,5,0,10"/>
-          <CheckBox x:Name="ComputerToolsBox" Content="Разрешить локальной модели работать с файлами и искать/читать веб-страницы" Margin="0,4,0,4"/>
-          <CheckBox x:Name="ScreenToolsBox" Content="Разрешить локальной модели видеть экран, управлять окнами, мышью и клавиатурой"/>
-          <CheckBox x:Name="QuickPromptEnabledBox" Content="Открывать быстрое поле ввода двойным щелчком по Рарити" Margin="0,4,0,4"/>
-          <CheckBox x:Name="ShowSpeechBubbleBox" Content="Показывать ответы над Рарити" Margin="0,4,0,4"/>
-          <CheckBox x:Name="ConfirmFileWritesBox" Content="Спрашивать перед созданием или перезаписью файлов" Margin="26,2,0,6"/>
-          <TextBlock Text="Разрешённые корневые папки (по одной на строку). Файлы доступны только внутри списка; удаление всегда требует подтверждения." Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="26,0,0,4"/>
+          <TextBlock Text="{loc:Label CharacterTools}" Style="{StaticResource SectionTitle}"/>
+          <CheckBox x:Name="CharacterToolsBox" Content="{loc:Label AllowStatusTimeAndOpeningChat}"/>
+          <CheckBox x:Name="AnimationToolsBox" Content="{loc:Label AllowExpressionsAndAnimations}"/>
+          <CheckBox x:Name="MovementToolsBox" Content="{loc:Label AllowCharacterMovement}" Margin="0,5,0,10"/>
+          <CheckBox x:Name="ComputerToolsBox" Content="{loc:Label AllowWebSearchAndFileAccess}" Margin="0,4,0,4"/>
+          <CheckBox x:Name="ScreenToolsBox" Content="{loc:Label AllowControlOfWindowsMouseAndKeyboard}"/>
+          <CheckBox x:Name="CloudScreenCaptureBox" Content="{loc:Label AllowTheConfiguredApiToReceiveScreenshots}"/>
+          <TextBlock Text="{loc:Label RarityCanSendAScreenshotWhenThe}" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
+          <CheckBox x:Name="CloudComputerToolsBox" Content="{loc:Label AllowTheConfiguredApiToUseWindows}"/>
+          <CheckBox x:Name="QuickPromptEnabledBox" Content="{loc:Label DoubleClickRarityToOpenTheQuick}" Margin="0,4,0,4"/>
+          <CheckBox x:Name="ConfirmFileWritesBox" Content="{loc:Label AskBeforeCreatingOrOverwritingFiles}" Margin="26,2,0,6"/>
+          <TextBlock Text="{loc:Label AllowedRootFoldersOnePerLineFile}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="26,0,0,4"/>
           <TextBox x:Name="AllowedFoldersBox" Height="78" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto"/>
-          <TextBlock Text="Содержимое файлов передаётся только локальной модели. Интернет — только чтение публичных HTTPS-страниц." Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+          <TextBlock Text="{loc:Label InApiModeToolResultsIncludingText}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,10"/>
         </StackPanel></Border>
 
         <!-- Инициатива -->
         <Border Style="{StaticResource Section}"><StackPanel>
-          <TextBlock Text="Инициатива Рарити" Style="{StaticResource SectionTitle}"/>
+          <TextBlock Text="{loc:Label ProactiveMessages}" Style="{StaticResource SectionTitle}"/>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Margin="0,0,12,0"><TextBlock Text="Частота" Style="{StaticResource Field}"/><ComboBox x:Name="InitiativeLevelBox"><ComboBoxItem Content="Выключена" Tag="Off"/><ComboBoxItem Content="Минимальная" Tag="Minimal"/><ComboBoxItem Content="Умеренная" Tag="Moderate"/><ComboBoxItem Content="Активная" Tag="Active"/></ComboBox></StackPanel>
-            <StackPanel Grid.Column="1"><TextBlock Text="Минимальный интервал (минут)" Style="{StaticResource Field}"/><TextBox x:Name="InitiativeCooldownBox"/></StackPanel>
+            <StackPanel Grid.Column="0" Margin="0,0,12,0"><TextBlock Text="{loc:Label Frequency}" Style="{StaticResource Field}"/><ComboBox x:Name="InitiativeLevelBox"><ComboBoxItem Content="{loc:Label Off}" Tag="Off"/><ComboBoxItem Content="{loc:Label Low}" Tag="Minimal"/><ComboBoxItem Content="{loc:Label Moderate}" Tag="Moderate"/><ComboBoxItem Content="{loc:Label High}" Tag="Active"/></ComboBox></StackPanel>
+            <StackPanel Grid.Column="1"><TextBlock Text="{loc:Label MinimumIntervalMinutes}" Style="{StaticResource Field}"/><TextBox x:Name="InitiativeCooldownBox"/></StackPanel>
           </Grid>
-          <TextBlock Text="Часы тишины (0–23)" Style="{StaticResource Field}"/>
+          <TextBlock Text="{loc:Label QuietHours023}" Style="{StaticResource Field}"/>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <TextBox x:Name="QuietStartBox" Margin="0,5,6,12"/>
             <TextBox x:Name="QuietEndBox" Grid.Column="1" Margin="6,5,0,12"/>
           </Grid>
-          <CheckBox x:Name="InitiativeFullscreenBox" Content="Разрешить инициативу в полноэкранном режиме"/>
-          <CheckBox x:Name="InitiativeGamesBox" Content="Не инициировать разговор во время игр" IsChecked="True" Margin="0,5,0,10"/>
+          <CheckBox x:Name="InitiativeFullscreenBox" Content="{loc:Label AllowProactiveMessagesInFullscreen}"/>
+          <CheckBox x:Name="InitiativeGamesBox" Content="{loc:Label PauseProactiveMessagesDuringGames}" IsChecked="True" Margin="0,5,0,10"/>
         </StackPanel></Border>
 
         <!-- Голос -->
         <Border Style="{StaticResource Section}"><StackPanel>
-          <TextBlock Text="Голос" Style="{StaticResource SectionTitle}"/>
-          <CheckBox x:Name="TtsEnabledBox" Content="Озвучивать ответы" Margin="0,0,0,12"/>
-          <TextBlock Text="TTS провайдер" Style="{StaticResource Field}"/>
-          <ComboBox x:Name="TtsProviderBox"><ComboBoxItem Content="ElevenLabs" Tag="ElevenLabs"/><ComboBoxItem Content="OpenAI-совместимый локальный/внешний" Tag="OpenAiCompatible"/></ComboBox>
-          <TextBlock Text="ElevenLabs API-ключ (хранится с Windows DPAPI)" Style="{StaticResource Field}"/>
-          <PasswordBox x:Name="TtsApiKeyBox"/>
-          <TextBlock Text="TTS URL (для ElevenLabs — https://api.elevenlabs.io/v1; для локального сервера — его base URL)" Style="{StaticResource Field}" TextWrapping="Wrap"/>
-          <TextBox x:Name="TtsUrlBox"/>
-          <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Margin="0,0,12,0"><TextBlock Text="TTS модель" Style="{StaticResource Field}"/><TextBox x:Name="TtsModelBox"/></StackPanel>
-            <StackPanel Grid.Column="1"><TextBlock Text="TTS голос / ElevenLabs Voice ID" Style="{StaticResource Field}"/><ComboBox x:Name="TtsVoiceBox" IsEditable="True" IsTextSearchEnabled="True"/></StackPanel>
-          </Grid>
-          <Button Content="Загрузить доступные голоса ElevenLabs" Click="OnLoadTtsVoices" HorizontalAlignment="Left" Margin="0,0,0,14"/>
-          <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Margin="0,0,12,0"><TextBlock Text="Скорость (0.25–4)" Style="{StaticResource Field}"/><TextBox x:Name="TtsSpeedBox"/></StackPanel>
-            <StackPanel Grid.Column="1"><TextBlock Text="Громкость (0–1)" Style="{StaticResource Field}"/><TextBox x:Name="TtsVolumeBox"/></StackPanel>
-          </Grid>
+          <TextBlock Text="{loc:Label Voice}" Style="{StaticResource SectionTitle}"/>
+          <CheckBox x:Name="TtsEnabledBox" Content="{loc:Label ReadRepliesAloud}" Margin="0,0,0,12"/>
+          <TextBlock Text="{loc:Label SpeechMode}" Style="{StaticResource Field}"/>
+          <ComboBox x:Name="TtsModeBox" SelectionChanged="OnTtsSelectionChanged">
+            <ComboBoxItem Content="{loc:Label SpeechLocal}" Tag="Local"/>
+            <ComboBoxItem Content="{loc:Label SpeechCloud}" Tag="Cloud"/>
+          </ComboBox>
+          <StackPanel x:Name="LocalTtsPanel">
+            <TextBlock Text="{loc:Label TtsProvider}" Style="{StaticResource Field}"/>
+            <ComboBox x:Name="LocalTtsMethodBox" SelectionChanged="OnTtsSelectionChanged">
+              <ComboBoxItem Content="CosyVoice" Tag="CosyVoice"/>
+              <ComboBoxItem Content="{loc:Label SpeechCompatible}" Tag="OpenAiCompatible"/>
+            </ComboBox>
+            <StackPanel x:Name="CosyVoicePanel">
+              <TextBlock Text="{loc:Label SpeechCosyFolder}" Style="{StaticResource Field}"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="{loc:Label SpeechBrowse}" Click="OnChooseCosyVoice" Margin="8,0,0,0"/>
+                <TextBox x:Name="CosyVoiceRootBox"/>
+              </DockPanel>
+            </StackPanel>
+            <StackPanel x:Name="LocalRvcPanel" Margin="0,8,0,0">
+              <CheckBox x:Name="RvcEnabledBox" Content="{loc:Label SpeechRvcEnable}" Checked="OnRvcEnabledChanged" Unchecked="OnRvcEnabledChanged" Margin="0,0,0,6"/>
+              <StackPanel x:Name="RvcFieldsPanel">
+                <TextBlock Text="{loc:Label SpeechRvcPython}" Style="{StaticResource Field}"/>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="{loc:Label SpeechBrowse}" Click="OnChooseRvcPython" Margin="8,0,0,0"/>
+                  <TextBox x:Name="RvcPythonPathBox"/>
+                </DockPanel>
+                <TextBlock Text="{loc:Label SpeechRvcModel}" Style="{StaticResource Field}"/>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="{loc:Label SpeechBrowse}" Click="OnChooseRvcModel" Margin="8,0,0,0"/>
+                  <TextBox x:Name="RvcModelPathBox"/>
+                </DockPanel>
+                <TextBlock Text="{loc:Label SpeechRvcIndex}" Style="{StaticResource Field}"/>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="{loc:Label SpeechBrowse}" Click="OnChooseRvcIndex" Margin="8,0,0,0"/>
+                  <TextBox x:Name="RvcIndexPathBox"/>
+                </DockPanel>
+                <TextBlock Text="{loc:Label SpeechRvcIndexRate}" Style="{StaticResource Field}"/>
+                <TextBox x:Name="RvcIndexRateBox"/>
+              </StackPanel>
+            </StackPanel>
+            <StackPanel x:Name="LocalTtsServerPanel">
+              <TextBlock Text="{loc:Label SpeechServerUrl}" Style="{StaticResource Field}"/>
+              <TextBox x:Name="LocalTtsUrlBox"/>
+              <UniformGrid Columns="2">
+                <StackPanel Margin="0,0,12,0"><TextBlock Text="{loc:Label TtsModel}" Style="{StaticResource Field}"/><TextBox x:Name="LocalTtsModelBox"/></StackPanel>
+                <StackPanel><TextBlock Text="{loc:Label Voice}" Style="{StaticResource Field}"/><TextBox x:Name="LocalTtsVoiceBox"/></StackPanel>
+              </UniformGrid>
+            </StackPanel>
+            <UniformGrid Columns="2">
+              <StackPanel Margin="0,0,12,0"><TextBlock Text="{loc:Label Speed0254}" Style="{StaticResource Field}"/><TextBox x:Name="LocalTtsSpeedBox"/></StackPanel>
+              <StackPanel><TextBlock Text="{loc:Label Volume01}" Style="{StaticResource Field}"/><TextBox x:Name="LocalTtsVolumeBox"/></StackPanel>
+            </UniformGrid>
+          </StackPanel>
+          <StackPanel x:Name="CloudTtsPanel">
+            <TextBlock Text="{loc:Label TtsProvider}" Style="{StaticResource Field}"/>
+            <ComboBox x:Name="TtsProviderBox" SelectionChanged="OnTtsSelectionChanged">
+              <ComboBoxItem Content="ElevenLabs" Tag="ElevenLabs"/>
+              <ComboBoxItem Content="{loc:Label SpeechCompatible}" Tag="OpenAiCompatible"/>
+            </ComboBox>
+            <StackPanel x:Name="ElevenTtsKeyPanel">
+              <TextBlock Text="{loc:Label ElevenlabsApiKeyProtectedByWindowsDpapi}" Style="{StaticResource Field}"/>
+              <PasswordBox x:Name="TtsApiKeyBox"/>
+            </StackPanel>
+            <StackPanel x:Name="CompatibleTtsKeyPanel">
+              <TextBlock Text="{loc:Label SpeechCompatibleKey}" Style="{StaticResource Field}"/>
+              <PasswordBox x:Name="CompatibleTtsApiKeyBox"/>
+            </StackPanel>
+            <TextBlock Text="{loc:Label SpeechServerUrl}" Style="{StaticResource Field}"/>
+            <TextBox x:Name="TtsUrlBox"/>
+            <UniformGrid Columns="2">
+              <StackPanel Margin="0,0,12,0"><TextBlock Text="{loc:Label TtsModel}" Style="{StaticResource Field}"/><TextBox x:Name="TtsModelBox" TextChanged="OnTtsSelectionChanged"/></StackPanel>
+              <StackPanel><TextBlock Text="{loc:Label SpeechVoiceId}" Style="{StaticResource Field}"/><ComboBox x:Name="TtsVoiceBox" IsEditable="True" IsTextSearchEnabled="True"/></StackPanel>
+            </UniformGrid>
+            <Button x:Name="LoadTtsVoicesButton" Content="{loc:Label LoadAvailableElevenlabsVoices}" Click="OnLoadTtsVoices" HorizontalAlignment="Left"/>
+            <UniformGrid Columns="2">
+              <StackPanel x:Name="CloudSpeedPanel" Margin="0,0,12,0"><TextBlock x:Name="CloudSpeedLabel" Text="{loc:Label Speed0254}" Style="{StaticResource Field}"/><TextBox x:Name="TtsSpeedBox"/></StackPanel>
+              <StackPanel><TextBlock Text="{loc:Label Volume01}" Style="{StaticResource Field}"/><TextBox x:Name="TtsVolumeBox"/></StackPanel>
+            </UniformGrid>
+          </StackPanel>
+          <WrapPanel Margin="0,12,0,0">
+            <Button x:Name="TestTtsButton" Content="{loc:Label SpeechTest}" Click="OnTestSpeech" Margin="0,0,8,0"/>
+            <Button x:Name="StopTtsButton" Content="{loc:Label SpeechStop}" Click="OnStopSpeech" IsEnabled="False" Margin="0,0,8,0"/>
+            <Button x:Name="SaveTtsButton" Content="{loc:Label SpeechSave}" Click="OnSaveSpeech"/>
+          </WrapPanel>
+          <TextBlock x:Name="SpeechStatus" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,7,0,0"/>
         </StackPanel></Border>
 
         <!-- STT -->
         <Border Style="{StaticResource Section}"><StackPanel>
-          <TextBlock Text="STT — локальное распознавание Vosk" Style="{StaticResource SectionTitle}"/>
-          <TextBlock Text="Python (команда или полный путь)" Style="{StaticResource Field}"/><TextBox x:Name="SttPythonBox"/>
-          <TextBlock Text="Папка Vosk-модели (пусто — стандартная папка RarityVoice)" Style="{StaticResource Field}"/><TextBox x:Name="SttModelPathBox"/>
+          <TextBlock Text="{loc:Label SttLocalVoskSpeechRecognition}" Style="{StaticResource SectionTitle}"/>
+          <TextBlock Text="{loc:Label PythonCommandOrFullPath}" Style="{StaticResource Field}"/><TextBox x:Name="SttPythonBox"/>
+          <TextBlock Text="{loc:Label VoskModelFolderLeaveBlankForThe}" Style="{StaticResource Field}"/><TextBox x:Name="SttModelPathBox"/>
         </StackPanel></Border>
 
       </StackPanel>
@@ -195,9 +274,9 @@
     <Border Grid.Row="2" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,1,0,0" Padding="28,12">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-          <Button x:Name="CancelGenerationButton" Content="Отменить тест" Click="OnCancelGeneration" IsEnabled="False"/>
-          <Button x:Name="TestButton" Content="Тест запроса" Click="OnTestConnection"/>
-          <Button Content="Сохранить" Click="OnSave" Style="{StaticResource PrimaryButton}" MinWidth="112" Margin="0"/>
+          <Button x:Name="CancelGenerationButton" Content="{loc:Label CancelTest}" Click="OnCancelGeneration" IsEnabled="False"/>
+          <Button x:Name="TestButton" Content="{loc:Label TestRequest}" Click="OnTestConnection"/>
+          <Button Content="{loc:Label Save}" Click="OnSave" Style="{StaticResource PrimaryButton}" MinWidth="112" Margin="0"/>
         </StackPanel>
         <TextBlock x:Name="SaveStatus" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,16,0"/>
       </DockPanel>

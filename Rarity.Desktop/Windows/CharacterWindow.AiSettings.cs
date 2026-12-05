@@ -12,13 +12,15 @@ public partial class CharacterWindow
     {
         var store = new Rarity.Desktop.Services.AiSettingsStore();
         var settings = store.Load();
-        var key = settings.TtsProvider == Rarity.Core.AI.TtsProviderKind.ElevenLabs
-            ? store.LoadTtsApiKey()
-            : settings.Provider == Rarity.Core.AI.AiProviderKind.Api ? store.LoadApiKey() : null;
+        var key = store.GetSpeechKey(settings);
+        if (settings.TtsProvider == Rarity.Core.AI.TtsProviderKind.CosyVoice)
+            text = DialogueWindow.StripAudioTags(text, plainVoice: true);
         return _ttsService.SpeakAsync(text, settings, key, cancellation);
     }
 
-    private void OnOpenAiSettings(object sender, RoutedEventArgs e)
+    private void OnOpenAiSettings(object sender, RoutedEventArgs e) => OpenAiSettings();
+
+    internal void OpenAiSettings()
     {
         if (_aiSettingsWindow is { IsVisible: true })
         {

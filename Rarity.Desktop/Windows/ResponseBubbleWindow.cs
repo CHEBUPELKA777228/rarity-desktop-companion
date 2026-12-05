@@ -15,7 +15,7 @@ internal sealed class ResponseBubbleWindow : Window
         _character = character;
         var content = text.Trim();
         if (content.Length > 420) content = content[..417] + "…";
-        Title = "Ответ Рарити";
+        SetBinding(TitleProperty, UiText.Label("RarityReply"));
         Width = 340;
         SizeToContent = SizeToContent.Height;
         MinHeight = 58;

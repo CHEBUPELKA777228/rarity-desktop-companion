@@ -15,7 +15,7 @@ public partial class CharacterWindow
     private async Task<string> MoveCursorWithMagicAsync(string arguments, CancellationToken token)
     {
         if (!ScreenTools.TryMoveTarget(arguments, out var target))
-            return "Denied: целевая точка недоступна или окно под ней изменилось.";
+            return UiText.L("Denied: the target is unavailable or the window under it has changed.", "Denied: целевая точка недоступна или окно под ней изменилось.");
         if (_cursorSpell is not null) return "Denied: Rarity is already moving the cursor.";
         token.ThrowIfCancellationRequested();
 
@@ -24,39 +24,44 @@ public partial class CharacterWindow
         CursorMagicWindow? effect = null;
         try
         {
-            try { _magicArtwork ??= new MagicArtwork(CharacterRoot); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            if (_magicArtwork is not null)
+            if (_scene is { IsStudioCharacter: true } scene)
             {
-                effect = new CursorMagicWindow(_magicArtwork);
-                effect.Show();
+                if (scene.HasStudioCursorMagic)
+                    effect = new CursorMagicWindow((canvas, time, strength) => _scene?.DrawStudioCursorMagic(canvas, 54, 54, time, strength));
             }
+            else
+            {
+                try { _magicArtwork ??= new MagicArtwork(CharacterRoot); }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { }
+                if (_magicArtwork is not null) effect = new CursorMagicWindow(_magicArtwork);
+            }
+            effect?.Show();
             // Tool calls may follow a click in chat. Wait briefly for the button to come up.
             for (var i = 0; i < 10 && ScreenTools.MouseButtonHeld; i++)
                 await Task.Delay(25, spell.Token);
             if (ScreenTools.MouseButtonHeld || !ScreenTools.TryGetPosition(out var origin))
-                return "Denied: курсор недоступен или кнопка мыши ещё зажата.";
+                return UiText.L("Denied: the cursor is unavailable or a mouse button is still down.", "Denied: курсор недоступен или кнопка мыши ещё зажата.");
 
             if (origin.X == target.X && origin.Y == target.Y)
-                return $"Курсор уже в целевой точке ({target.X}, {target.Y}).";
+                return UiText.L("The cursor is already at the target.", "Курсор уже у цели.");
 
             var time = Stopwatch.StartNew();
             var dx = (double)target.X - origin.X;
             var dy = (double)target.Y - origin.Y;
             const double windup = .24;
             const double release = .24;
-            var travel = Math.Clamp(.55 + Math.Sqrt(dx * dx + dy * dy) / 1200, .65, 2.3);
+            var travel = Math.Clamp(.62 + Math.Sqrt(dx * dx + dy * dy) / 1030, .78, 2.65);
             var last = origin;
             var reached = false;
             while (true)
             {
                 spell.Token.ThrowIfCancellationRequested();
                 if (!ScreenTools.TryGetPosition(out var pointer))
-                    return "Denied: не удалось прочитать положение курсора.";
+                    return UiText.L("Denied: could not read the cursor position.", "Denied: не удалось прочитать положение курсора.");
                 if (ScreenTools.MouseButtonHeld || Math.Abs(pointer.X - last.X) > 8 || Math.Abs(pointer.Y - last.Y) > 8)
                 {
                     if (reached) break;
-                    return "Denied: перемещение отменено, ты взял управление курсором.";
+                    return UiText.L("Denied: movement canceled because you took control of the cursor.", "Denied: перемещение отменено, ты взял управление курсором.");
                 }
 
                 var elapsed = time.Elapsed.TotalSeconds;
@@ -67,10 +72,11 @@ public partial class CharacterWindow
                     X = origin.X + (int)Math.Round(dx * eased),
                     Y = origin.Y + (int)Math.Round(dy * eased)
                 };
+                last = pointer;
                 if (!reached && (next.X != pointer.X || next.Y != pointer.Y))
                 {
                     if (!ScreenTools.SetPosition(next) || !ScreenTools.TryGetPosition(out last))
-                        return "Denied: Windows не смогла переместить курсор.";
+                        return UiText.L("Denied: Windows could not move the cursor.", "Denied: Windows не смогла переместить курсор.");
                 }
                 reached = phase >= 1 && last.X == target.X && last.Y == target.Y;
                 var intensity = (float)Math.Clamp(Math.Min(elapsed / windup, (windup + travel + release - elapsed) / release), 0, 1);
@@ -80,12 +86,18 @@ public partial class CharacterWindow
                 await Task.Delay(16, spell.Token);
             }
             if (!ScreenTools.TryMoveTarget(arguments, out var currentTarget) || currentTarget.X != target.X || currentTarget.Y != target.Y)
-                return "Denied: окно под целью изменилось во время движения курсора.";
+                return UiText.L("Denied: the window under the target changed while the cursor was moving.", "Denied: окно под целью изменилось во время движения курсора.");
             if (!ScreenTools.TryGetPosition(out var finalPosition))
-                return "Denied: не удалось проверить итоговое положение курсора.";
+                return UiText.L("Denied: could not verify the final cursor position.", "Denied: не удалось проверить итоговое положение курсора.");
             if (!reached || finalPosition.X != target.X || finalPosition.Y != target.Y)
-                return $"Denied: курсор не остался в целевой точке. Сейчас ({finalPosition.X}, {finalPosition.Y}), цель ({target.X}, {target.Y}).";
-            return $"Курсор перемещён в ({finalPosition.X}, {finalPosition.Y}).";
+                return UiText.L("Denied: the cursor did not stay at the target.", "Denied: курсор не остался у цели.");
+            var label = AiToolRegistry.TryReadArgs(arguments, out var args) ? AiToolRegistry.ReadTargetLabel(args) : null;
+            return label switch
+            {
+                null => UiText.L("Cursor moved.", "Курсор перемещён."),
+                "центр экрана" => UiText.L("Moved the cursor to the center of the screen.", "Курсор перемещён в центр экрана."),
+                _ => UiText.F($"Курсор наведён на «{label}».", "Moved the cursor over “{0}.”"),
+            };
         }
         finally
         {
