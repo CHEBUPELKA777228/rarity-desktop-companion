@@ -1,19 +1,29 @@
 # Rarity Desktop Companion
 
-Windows desktop companion built with WPF and .NET 10.
+Настольный компаньон Рарити для Windows: WPF-интерфейс, анимированный персонаж, чат с AI, управление рабочим столом, голосовой ввод и озвучка.
 
-## Run from a clone
+## Быстрый запуск из исходников
 
-1. Install the .NET 10 SDK on Windows.
-2. Clone this repository and open its folder.
-3. Run `dotnet run --project Rarity.Desktop/Rarity.Desktop.csproj`.
+Требуется Windows и .NET 10 SDK:
 
-`dotnet build Rarity.sln` builds the app. Character art, animation presets, wake sounds, and the OpenCode skills used by the app are included in this repository.
+```powershell
+dotnet restore Rarity.sln
+dotnet run --project Rarity.Desktop/Rarity.Desktop.csproj
+```
 
-## First-run setup
+Сборка Release:
 
-AI provider settings and API keys are stored in the current Windows user's `%LOCALAPPDATA%\Rarity\AI` folder. API keys are protected with Windows DPAPI and are not part of the repository. Configure the provider and keys in the app's settings after cloning.
+```powershell
+dotnet publish Rarity.Desktop/Rarity.Desktop.csproj -c Release -r win-x64 --self-contained false -o release/win-x64
+```
 
-Cloud speech requires the selected provider's API key. Local CosyVoice/RVC speech requires its Python runtime and model files; these are intentionally kept outside Git. Set `RARITY_PYTHON310` to the Python 3.10 executable if it is not inside the configured CosyVoice folder. Select the local model and index paths in speech settings.
+Для опубликованного приложения нужен [.NET 10 Desktop Runtime для Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Подробности первого запуска, всех настроек, голоса и рекомендации для слабых ПК — в [руководстве проекта](docs/PROJECT_GUIDE_RU.md).
 
-Voice recognition uses Vosk. Installation and model setup are documented in [STT_SETUP.md](Rarity.Desktop/Voice/STT_SETUP.md); keep the downloaded Vosk model outside the repository.
+## Состав
+
+- `Rarity.Core` — контракты AI-инструментов, маршруты перемещения, логика анимации.
+- `Rarity.Desktop` — WPF-приложение, чат, настройки, доступ к рабочему столу, голосовые модули.
+- `public/assets/characters` — персонажи и их SVG-анимации.
+- `.opencode/skills` — навыки навигации и работы с файлами, которые приложение использует при вызове инструментов.
+
+Ключи API, истории диалогов, память, модели и локальные рантаймы не входят в репозиторий. Изображения персонажей остаются в приватном исходном проекте; перед публичной публикацией отдельно проверь лицензию на эти материалы.

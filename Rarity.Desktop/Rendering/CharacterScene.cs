@@ -25,8 +25,8 @@ internal sealed class CharacterScene : IDisposable
     private readonly AnimateWalk? _idleLeft;
     private readonly AnimateWalk? _idleRight;
     private bool _directionalIdle;
-    // The desktop keeps its established rest pose. The studio can explicitly
-    // select either authored direction independently of the walk cycle.
+    // Keep the established left-facing startup pose, then use the authored
+    // rest pose that matches the last movement direction.
     private AnimateWalk? IdlePose => _directionalIdle && WalkDirection > 0
         ? _idleRight ?? _idleLeft : _idleLeft ?? _idleRight;
     private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _expressionVariants;
@@ -80,6 +80,11 @@ internal sealed class CharacterScene : IDisposable
         _runtime = runtime;
         _studioCharacter = studioCharacter;
         if (studioCharacter is not null)
+        {
+            _directionalIdle = true;
+            _runtime.SetWalkDirection(-1);
+        }
+        else if (idleLeft is not null && idleRight is not null)
         {
             _directionalIdle = true;
             _runtime.SetWalkDirection(-1);
@@ -410,7 +415,7 @@ internal sealed class CharacterScene : IDisposable
         return _hitBitmap.GetPixel((int)x, (int)y).Alpha > 16;
     }
 
-    public static CharacterScene Load(string basePath) => Load(basePath, includeBothIdleDirections: false);
+    public static CharacterScene Load(string basePath) => Load(basePath, includeBothIdleDirections: true);
 
     internal static CharacterScene LoadForStudio(string basePath) => Load(basePath, includeBothIdleDirections: true);
 
