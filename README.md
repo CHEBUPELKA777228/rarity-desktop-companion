@@ -1,3 +1,4 @@
+https://i.imgur.com/3WhT33L.gif
 # Rarity Desktop Companion
 
 A desktop companion featuring Rarity for Windows, with a WPF interface, an animated character, AI-powered chat, desktop interaction, voice input, and speech synthesis.
