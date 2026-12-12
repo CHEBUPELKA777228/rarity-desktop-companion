@@ -76,6 +76,7 @@ internal static class ScreenTools
 
     internal static ScreenRect? GetMonitor(int index)
     {
+        if (index is < 1 or > 16) return null;
         var display = OrderedMonitors().Skip(index - 1).FirstOrDefault();
         return display is null || display.Bounds.IsEmpty ? null : display.Bounds;
     }
@@ -123,6 +124,41 @@ internal static class ScreenTools
         var difference = 0;
         for (var i = 0; i < a.Length; i++) difference += Math.Abs(a[i] - b[i]);
         return difference <= a.Length * 12;
+    }
+
+    [DllImport("user32.dll")] private static extern bool PrintWindow(nint hwnd, nint dc, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out System.Drawing.Rectangle bounds);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
+    [DllImport("user32.dll")] private static extern bool IsHungAppWindow(nint hwnd);
+    private static readonly SemaphoreSlim WindowCaptureGate = new(1, 1);
+
+    internal static string CaptureClient(nint hwnd, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!WindowCaptureGate.Wait(0, token)) return "Denied: предыдущий снимок ещё не завершён.";
+        try
+        {
+            if (hwnd == 0 || IsIconic(hwnd) || IsHungAppWindow(hwnd) || !GetClientRect(hwnd, out var rect) ||
+                rect.Width < 1 || rect.Height < 1 || (long)rect.Width * rect.Height > 16_000_000)
+                return "Denied: окно недоступно для снимка.";
+            using var bitmap = new System.Drawing.Bitmap(rect.Width, rect.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+            using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+            {
+                var dc = graphics.GetHdc();
+                try
+                {
+                    if (!PrintWindow(hwnd, dc, 3)) return "Denied: окно не предоставило изображение.";
+                }
+                finally { graphics.ReleaseHdc(dc); }
+            }
+            token.ThrowIfCancellationRequested();
+            if (!GetClientRect(hwnd, out var current) || rect != current || IsIconic(hwnd))
+                return "Denied: окно изменилось.";
+            using var stream = new MemoryStream();
+            bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Jpeg);
+            return "data:image/jpeg;base64," + Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
+        }
+        finally { WindowCaptureGate.Release(); }
     }
 
     internal static string Capture(CancellationToken token, int monitor = 1, bool detailed = false)

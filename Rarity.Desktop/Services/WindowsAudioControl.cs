@@ -41,7 +41,13 @@ internal static class WindowsAudioControl
         var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask(token).ConfigureAwait(false);
         var sessions = manager.GetSessions().Select(s => (Session: s, Info: s.GetPlaybackInfo())).ToArray();
         GlobalSystemMediaTransportControlsSession? session;
-        if (command.Source.Length > 0)
+        if (command.Source=="@video")
+        {
+            var videos=sessions.Where(s=>s.Info.PlaybackType==MediaPlaybackType.Video).ToArray();
+            if(videos.Length!=1)return Denied(command,"Нужен один активный видеоплеер.","Select a single video player.");
+            session=videos[0].Session;
+        }
+        else if (command.Source.Length > 0)
         {
             var matches = sessions.Select(candidate => (candidate.Session,
                 Score: SourceScore(command.Source, candidate.Session.SourceAppUserModelId)))

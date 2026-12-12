@@ -23,7 +23,10 @@ public partial class DialogueWindow : Window
     private readonly Action<string> showResponse;
     private Conversation Current => (Conversation)Chats.SelectedItem;
     internal bool IsBusy => active is not null;
+    internal bool CanSubmitQuickPrompt => !quickPromptQueued && active is (null or { IsCancellationRequested: true });
     private CancellationTokenSource? active;
+    private Task? activeFinished;
+    private bool quickPromptQueued;
     private int? editing;
     private int firstVisibleMessage;
     private bool closed;
@@ -222,9 +225,18 @@ public partial class DialogueWindow : Window
         await Submit(false);
     }
 
+    private bool Hold(string text)
+    {
+        if (!DialogueClient.IsHoldRequest(text)) return false;
+        Suspend();
+        Status.Text = "Остановилась.";
+        return true;
+    }
+
     internal async Task SubmitVoice(string text)
     {
-        if (active != null || editing != null || Input.Text.Length != 0)
+        if (Hold(text)) return;
+        if (active != null || quickPromptQueued || editing != null || Input.Text.Length != 0)
         {
             Status.Text = UiText.L("Voice request skipped. Finish the current reply first.", "Голосовой запрос пропущен. Завершите текущую реплику.");
             return;
@@ -235,13 +247,21 @@ public partial class DialogueWindow : Window
 
     internal async Task SubmitPromptAsync(string text)
     {
-        if (active != null || closed || string.IsNullOrWhiteSpace(text)) return;
+        if (Hold(text)) return;
+        if (!CanSubmitQuickPrompt || closed || string.IsNullOrWhiteSpace(text)) return;
+        if (activeFinished is { } finishing)
+        {
+            quickPromptQueued = true;
+            try { await finishing; }
+            finally { quickPromptQueued = false; }
+        }
         await Submit(false, externalText: text.Trim());
     }
 
     private async Task Submit(bool retry, string? externalText = null)
     {
-        if (active != null || closed) return;
+        if (!retry && Hold(externalText ?? Input.Text)) return;
+        if (active != null || quickPromptQueued || closed) return;
         var chat = Current;
         int index = retry ? chat.Messages.FindLastIndex(m => m.Role == "user")
             : (externalText is null ? editing : null) ?? chat.Messages.Count;
@@ -269,8 +289,11 @@ public partial class DialogueWindow : Window
         var voiceSettings = new AiSettingsStore().Load();
         var plainVoice = voiceSettings.TtsEnabled && voiceSettings.TtsProvider == TtsProviderKind.CosyVoice;
         using var cancel = new CancellationTokenSource();
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        activeFinished = finished.Task;
         active = cancel; Controls(); Status.Text = UiText.L("Rarity is thinking…", "Рарити думает…");
         Scroll.ScrollToEnd();
+        string? lastCompletedAction = null;
         var result = new System.Text.StringBuilder();
         RichTextBox? body = null;
         System.Windows.Documents.Run? draft = null;
@@ -301,7 +324,19 @@ public partial class DialogueWindow : Window
             }
             cancel.Token.ThrowIfCancellationRequested();
             react(DialoguePhase.Waiting);
-            await foreach (var token in DialogueClient.StreamReply(history, context(), toolHost, cancel.Token,
+            await foreach (var token in DialogueClient.StreamReply(history, context(), async (call,t) =>
+            {
+                t.ThrowIfCancellationRequested();
+                var outcome = await toolHost(call,t);
+                if (!outcome.Contains("Denied:",StringComparison.OrdinalIgnoreCase) && !outcome.StartsWith("data:") &&
+                    call.Name is not ("get_character_state" or "list_windows" or "read" or "read_text_file" or "glob" or "grep" or "web_search" or "skill"))
+                {
+                    var summary = outcome.StartsWith("FILE_ACTION:", StringComparison.Ordinal)
+                        ? outcome["FILE_ACTION:".Length..].Split('\n', 2)[0] : outcome;
+                    lastCompletedAction = summary[..Math.Min(summary.Length, 500)];
+                }
+                return outcome;
+            }, cancel.Token,
                 allowOpenChat: externalText is null, conversationId: chat.Id))
             {
                 cancel.Token.ThrowIfCancellationRequested();
@@ -395,19 +430,48 @@ public partial class DialogueWindow : Window
                 }
             }
         }
-        catch (OperationCanceledException) { Status.Text = cancel.IsCancellationRequested ? UiText.L("Generation stopped.", "Генерация остановлена.") : UiText.L("The model timed out.", "Истекло время ожидания модели."); }
+        catch (OperationCanceledException)
+        {
+            Status.Text = cancel.IsCancellationRequested
+                ? UiText.L("Stopped.", "Остановилась.")
+                : UiText.L("The model timed out.", "Истекло время ожидания модели.");
+            if (!responseSaved && lastCompletedAction is { Length: > 0 } action)
+            {
+                if (!result.ToString().Contains(action, StringComparison.Ordinal))
+                {
+                    if (result.Length > 0) result.AppendLine();
+                    result.Append(action);
+                }
+                result.Append(" ").Append(Status.Text);
+                if (body is null)
+                {
+                    chat.Messages.Add(new("assistant", ""));
+                    body = AddLine(chat.Messages.Count - 1);
+                }
+                responseRendered = false;
+                showResponse(result.ToString());
+            }
+        }
         catch (Exception ex) { Status.Text = UiText.L("Could not get a reply. Check the server and model. ", "Не удалось получить ответ. Проверьте сервер и модель. ") + ex.Message; }
         finally
         {
-            if (body != null)
+            try
             {
-                chat.Messages[^1] = new("assistant", StripAudioTags(result.ToString(), plainVoice));
-                if (!responseRendered) body.Document = ChatMarkdown.Render(chat.Messages[^1].Text);
+                if (body != null)
+                {
+                    chat.Messages[^1] = new("assistant", StripAudioTags(result.ToString(), plainVoice));
+                    if (!responseRendered) body.Document = ChatMarkdown.Render(chat.Messages[^1].Text);
+                }
+                if (!responseSaved && body is not null) await SaveAsync(chat);
             }
-            if (!responseSaved && body is not null) await SaveAsync(chat);
-            active = null;
-            Controls(); react(DialoguePhase.Idle);
-            if (!closed && IsActive && externalText is null) Input.Focus();
+            finally
+            {
+                active = null;
+                activeFinished = null;
+                finished.TrySetResult();
+                Controls(); react(DialoguePhase.Idle);
+                if (!closed && IsActive && externalText is null) Input.Focus();
+            }
         }
     }
 

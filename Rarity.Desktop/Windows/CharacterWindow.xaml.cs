@@ -99,6 +99,7 @@ public partial class CharacterWindow : Window
         CharacterRoot = root;
         _studio = new StudioActions(Path.GetFileName(root));
         InitializeComponent();
+        ShowActivated = !DisplayPreferences.Current.OverGames;
         DisplayPreferences.Changed += OnDisplayPreferencesChanged;
         Loaded += (_, _) => { if (Application.Current.MainWindow == this) EnableConfiguredVoice(); };
         Loaded += (_, _) => StartInitiativeMonitor();
@@ -109,6 +110,7 @@ public partial class CharacterWindow : Window
         SourceInitialized += (_, _) =>
         {
             if (PresentationSource.FromVisual(this) is HwndSource source) source.AddHook(WindowProc);
+            ApplyGameOverlay();
         };
         PreviewKeyDown += (_, args) => UpdateArrowWalk(args);
         PreviewKeyUp += (_, args) => UpdateArrowWalk(args);
@@ -190,8 +192,11 @@ public partial class CharacterWindow : Window
         _chosenAction = null;
         _studio.Update("Idle", 0);
         WindowState = WindowState.Normal;
-        Activate();
-        EnableKeyboardControl();
+        if (!DisplayPreferences.Current.OverGames)
+        {
+            Activate();
+            EnableKeyboardControl();
+        }
         Stage.InvalidateVisual();
     }
 
@@ -260,7 +265,7 @@ public partial class CharacterWindow : Window
     private DialogueWindow? _dialogue;
     private QuickPromptWindow? _quickPrompt;
     private bool IsQuickPromptOpen => _quickPrompt is { IsVisible: true };
-    private bool _quickPromptReplyActive;
+    private Task? _quickPromptReply;
     private ResponseBubbleWindow? _responseBubble;
     private DialoguePhase _dialoguePhase;
 
@@ -296,7 +301,7 @@ public partial class CharacterWindow : Window
 
     internal void ShowReplyBubble(string text)
     {
-        if (!DisplayPreferences.Current.ShowReplyBubble || string.IsNullOrWhiteSpace(text)) return;
+        if (DisplayPreferences.Current.OverGames || !DisplayPreferences.Current.ShowReplyBubble || string.IsNullOrWhiteSpace(text)) return;
         _responseBubble?.Close();
         var bubble = new ResponseBubbleWindow(this, text);
         _responseBubble = bubble;
@@ -309,12 +314,14 @@ public partial class CharacterWindow : Window
 
     private void OnDisplayPreferencesChanged()
     {
-        if (!DisplayPreferences.Current.ShowReplyBubble) _responseBubble?.Close();
+        ApplyGameOverlay();
+        if (!DisplayPreferences.Current.ShowReplyBubble || DisplayPreferences.Current.OverGames) _responseBubble?.Close();
     }
 
     private bool ShowQuickPrompt()
     {
         if (!new AiSettingsStore().Load().QuickPromptEnabled) return false;
+        _dialogue?.Suspend();
         if (_quickPrompt is { IsVisible: true }) { _quickPrompt.Activate(); _quickPrompt.FocusInput(); return true; }
         StopAiWalkTo();
         _chosenAction = null;
@@ -323,22 +330,17 @@ public partial class CharacterWindow : Window
         _pendingReaction = null;
         _walkHeading = default;
         _activeBodyPriority = null;
-        _quickPrompt = new QuickPromptWindow(this, SendQuickPromptAsync, () => _dialogue?.IsBusy != true);
+        _quickPrompt = new QuickPromptWindow(this, SendQuickPromptAsync, () => _dialogue?.CanSubmitQuickPrompt != false);
         _quickPrompt.Closed += (_, _) => _quickPrompt = null;
         _quickPrompt.Show();
         _quickPrompt.FocusInput();
         return true;
     }
 
-    private async Task SendQuickPromptAsync(string text)
+    private Task SendQuickPromptAsync(string text)
     {
-        _quickPromptReplyActive = true;
-        try
-        {
-            EnsureDialogue();
-            await _dialogue!.SubmitPromptAsync(text);
-        }
-        finally { _quickPromptReplyActive = false; }
+        EnsureDialogue();
+        return _quickPromptReply = _dialogue!.SubmitPromptAsync(text);
     }
 
     internal System.Windows.Rect GetCharacterVisualBoundsOnScreen()
@@ -360,14 +362,16 @@ public partial class CharacterWindow : Window
             $"действие: {_scene.CurrentAction}; перемещение: {(_scene.IsWalking ? "да" : "нет")}; " +
             $"занята пользовательским перетаскиванием: {(_userDragging ? "да" : "нет")}; " +
             $"чат открыт: {(_dialogue is { IsVisible: true } ? "да" : "нет")}; " +
-            $"состояние генерации: {_dialoguePhase}";
+            $"состояние генерации: {_dialoguePhase}; face: {_dialogueFace ?? "neutral"}; animation: {_scene.CurrentAction}; animations: {string.Join(",", _scene.BodyClipNames.Where(n=>n != "walk"))}; faces: {string.Join(",", new[]{"happy","sad","worried","curious","neutral"}.Where(_scene.SupportsFace))}";
+    private TimeSpan _voiceFaceUntil;
     private void ReactToDialogueEmotion(string emotion)
     {
+        if (_clock.Elapsed < _voiceFaceUntil) return;
         _dialogueFace = emotion.ToLowerInvariant() switch
         {
             "sad" => "sad",
-            "concerned" or "embarrassed" => "worried",
-            "thinking" or "annoyed" or "angry" => "curious",
+            "worried" or "concerned" or "embarrassed" => "worried",
+            "curious" or "thinking" or "annoyed" or "angry" => "curious",
             "surprised" when _scene?.HasStudioEmotion("surprised") == true => "surprised",
             "happy" or "excited" or "surprised" => "happy",
             _ => null
@@ -377,7 +381,7 @@ public partial class CharacterWindow : Window
 
     private async Task<string> ExecuteAiToolAsync(Rarity.Core.AI.AiToolCall call, CancellationToken cancellation)
     {
-        var settings = new AiSettingsStore().Load();
+        var settings = await Task.Run(() => new AiSettingsStore().Load(), cancellation).ConfigureAwait(false);
         if (!AiToolRegistry.Get(settings, forDirectCommands: true).Any(t => t.Name == call.Name))
             return "Denied: this tool is disabled in AI settings.";
         if (call.Name == "skill" || AiComputerTools.IsWebFetch(call) || AiComputerTools.IsFileTool(call))
@@ -398,16 +402,24 @@ public partial class CharacterWindow : Window
     private async Task<string> ExecuteCharacterToolAsync(Rarity.Core.AI.AiToolCall call,
         Rarity.Core.AI.AiSettings settings, CancellationToken cancellation)
     {
+        if (call.Name is "change_expression" or "play_animation" or "get_character_state" or "walk" or "walk_to")
+        {
+            if (_scene is null && _loading is { } loading)
+                await loading.WaitAsync(cancellation);
+            cancellation.ThrowIfCancellationRequested();
+            if (_scene is null || !IsLoaded) return "Denied: персонаж ещё не загружен.";
+        }
         switch (call.Name)
         {
+            case "preview_capture":
             case "capture_screen":
-                var monitor = AiToolRegistry.TryReadArgs(call.ArgumentsJson, out var captureArgs) &&
-                    captureArgs.TryGetProperty("screen", out var screenValue) &&
-                    screenValue.ValueKind == System.Text.Json.JsonValueKind.Number &&
-                    screenValue.TryGetInt32(out var index) && index is >= 1 and <= 16 ? index : 1;
-                var detailed = captureArgs.ValueKind == System.Text.Json.JsonValueKind.Object &&
-                    captureArgs.TryGetProperty("detailed", out var detail) && detail.ValueKind == System.Text.Json.JsonValueKind.True;
-                return await Task.Run(() => ScreenTools.Capture(cancellation, monitor, detailed), cancellation);
+                if (CaptureTarget.Read(call.ArgumentsJson) is not { } target) return "Denied: укажи одно окно или монитор.";
+                var image = await Task.Run(() => target.Capture(cancellation), cancellation).WaitAsync(TimeSpan.FromSeconds(7), cancellation);
+                if (call.Name != "preview_capture" || image.StartsWith("Denied:")) return image;
+                var preview = await Task.Run(() => CaptureTarget.Decode(image), cancellation);
+                cancellation.ThrowIfCancellationRequested();
+                target.ShowPreview(preview);
+                return "Снимок открыт локально.";
             case "move_cursor":
                 cancellation.ThrowIfCancellationRequested();
                 return await MoveCursorWithMagicAsync(call.ArgumentsJson, cancellation);
@@ -415,6 +427,14 @@ public partial class CharacterWindow : Window
             case "get_character_state": return AiContext.Build(CaptureAiState(), settings.IncludeActiveWindow);
             case "open_chat": OpenDialogue(); return "Dialogue window opened.";
             case "change_expression":
+                if (_scene is not null && AiToolRegistry.TryReadName(call.ArgumentsJson,out var face) &&
+                    _scene.SupportsFace(face) && face is "happy" or "sad" or "curious" or "worried" or "neutral" && !_userDragging && !IsCastingCursorSpell)
+                {
+                    _voiceFaceUntil = default;
+                    ReactToDialogueEmotion(face);
+                    _voiceFaceUntil = _clock.Elapsed + TimeSpan.FromSeconds(4);
+                    return "Выражение изменено.";
+                }
                 if (!AiToolRegistry.TryReadName(call.ArgumentsJson, out var expression) || _scene is null || !_scene.ExpressionNames.Contains(expression))
                     return "Denied: expression is invalid or unavailable.";
                 _scene.SetExpression(expression); Stage.InvalidateVisual(); return "Expression changed.";
@@ -452,6 +472,7 @@ public partial class CharacterWindow : Window
                 return "Denied: unknown character tool.";
         }
     }
+
 
     private string StartAiWalkTo(string arguments)
     {
@@ -497,6 +518,7 @@ public partial class CharacterWindow : Window
             return UiText.L("I’m already there.", "Я уже в этой точке.");
         }
 
+        var continuing = _aiWalkActive && _aiWalkDestination is not null;
         _aiWalkRoute.Clear();
         foreach (var leg in route) _aiWalkRoute.Enqueue(leg);
         AdvanceAiWalkLeg();
@@ -506,7 +528,7 @@ public partial class CharacterWindow : Window
         _manualWalkActive = _aiWalkActive = true;
         _walkHeading = heading;
         _walkSpeedMultiplier = 1;
-        _velocity = _walkRemainder = default;
+        if (!continuing) _velocity = _walkRemainder = default;
         var distance = 0d;
         foreach (var leg in route)
         {
@@ -802,6 +824,11 @@ public partial class CharacterWindow : Window
 
     private void UpdateDialogueFace(double dt, CharacterScene scene)
     {
+        if (_voiceFaceUntil != default && _clock.Elapsed >= _voiceFaceUntil)
+        {
+            _voiceFaceUntil = default;
+            _dialogueFace = null;
+        }
         if (_displayedDialogueFace != _dialogueFace)
         {
             _dialogueFaceProgress = Math.Max(0, _dialogueFaceProgress - dt / .55);
@@ -851,6 +878,16 @@ public partial class CharacterWindow : Window
 
     private IntPtr WindowProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (DisplayPreferences.Current.OverGames)
+        {
+            if (message is 0x0084 or 0x0021) // WM_NCHITTEST, WM_MOUSEACTIVATE
+            {
+                handled = true;
+                return message == 0x0084 ? new IntPtr(-1) : new IntPtr(3);
+            }
+            if (message is 0x007e or 0x02e0) // display topology or DPI
+                Dispatcher.BeginInvoke(() => { EnsureWindowVisible(); ApplyGameOverlay(); });
+        }
         if (message == WmEnterSizeMove)
         {
             _moveLoopActive = true;
@@ -1021,6 +1058,7 @@ public partial class CharacterWindow : Window
         _keyboardControlEnabled = true;
         Dispatcher.BeginInvoke(() =>
         {
+            if (DisplayPreferences.Current.OverGames) return;
             if (!IsActive) Activate();
             Focus();
             Stage.Focus();
@@ -1151,13 +1189,18 @@ public partial class CharacterWindow : Window
             (height - _viewport.Height * scale) / 2 - _viewport.Top * scale);
     }
 
+    private TimeSpan _reducedQualityUntil;
     private void OnPaintSurface(object? sender, SkiaSharp.Views.Desktop.SKPaintSurfaceEventArgs e)
     {
         var canvas = e.Surface.Canvas;
         canvas.Clear(SKColors.Transparent);
         if (_scene is null || e.Info.Width <= 0 || e.Info.Height <= 0) return;
 
-        var supersample = _dialoguePhase == DialoguePhase.Idle ? 3 : 2;
+        var paintStart = _clock.Elapsed;
+        var supersample = _dialoguePhase == DialoguePhase.Idle && e.Info.Width > 320 ? 3 : 2;
+        if (paintStart < _reducedQualityUntil) supersample = 1;
+        if ((long)e.Info.Width * e.Info.Height * supersample * supersample > 4_000_000)
+            supersample = 1;
         var targetWidth = e.Info.Width * supersample;
         var targetHeight = e.Info.Height * supersample;
         if (_supersampleSurface is null || _supersampleWidth != targetWidth || _supersampleHeight != targetHeight)
@@ -1183,6 +1226,8 @@ public partial class CharacterWindow : Window
             using var snapshot = ssSurface.Snapshot();
             canvas.DrawImage(snapshot, new SKRect(0, 0, e.Info.Width, e.Info.Height),
                 new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            if ((_clock.Elapsed - paintStart).TotalMilliseconds > 13)
+                _reducedQualityUntil = paintStart + TimeSpan.FromSeconds(2);
             return;
         }
 

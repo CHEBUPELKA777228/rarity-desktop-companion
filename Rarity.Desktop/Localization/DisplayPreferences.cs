@@ -4,7 +4,7 @@ using Rarity.Desktop.Services;
 
 namespace Rarity.Desktop.Localization;
 
-internal sealed record DisplayPreferences(string Language, bool ShowReplyBubble)
+internal sealed record DisplayPreferences(string Language, bool ShowReplyBubble, bool OverGames = false)
 {
     private static readonly string SettingsFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Rarity", "display.json");

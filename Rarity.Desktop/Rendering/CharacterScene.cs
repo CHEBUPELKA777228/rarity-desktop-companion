@@ -191,6 +191,8 @@ internal sealed class CharacterScene : IDisposable
     internal bool CanPreviewMagic => _studioCharacter?.HasMagic ?? false;
     internal bool HasStudioCursorMagic => _studioCharacter?.HasCursorMagic ?? false;
     internal IEnumerable<string> StudioEmotions => _studioCharacter?.Emotions ?? [];
+    internal bool SupportsFace(string name) => name=="neutral" || (_studioCharacter is not null
+        ? _studioCharacter.HasEmotion(name) : IdlePose?.Layers.Any(layer=>layer.FaceFrames?.ContainsKey(name)==true)==true);
     internal bool HasStudioEmotion(string emotion) => _studioCharacter?.HasEmotion(emotion) == true;
     internal void PreviewBlink() => _runtime.TriggerBlink();
     internal void DrawStudioCursorMagic(SKCanvas canvas, float x, float y, double time, float strength) =>
@@ -1177,7 +1179,7 @@ internal sealed class CharacterScene : IDisposable
         // Composite the SVG layers at a higher resolution in device space.
         // Rendering at scene resolution and then letting WPF shrink the result
         // again softens fine mane and tail details, so downsample only once.
-        const int supersampling = 3;
+        var supersampling = canvas.DeviceClipBounds.Width <= 320 ? 2 : 3;
         var targetBounds = canvas.DeviceClipBounds;
         var targetMatrix = canvas.TotalMatrix;
         var targetWidth = targetBounds.Width;

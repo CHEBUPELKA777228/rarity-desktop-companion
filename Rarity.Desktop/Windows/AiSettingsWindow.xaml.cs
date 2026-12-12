@@ -42,6 +42,7 @@ public partial class AiSettingsWindow : Window
         QuickPromptEnabledBox.IsChecked = _settings.QuickPromptEnabled;
         LanguageBox.SelectedIndex = DisplayPreferences.Current.Language == "ru" ? 1 : 0;
         ShowSpeechBubbleBox.IsChecked = DisplayPreferences.Current.ShowReplyBubble;
+        OverGamesBox.IsChecked = DisplayPreferences.Current.OverGames;
         ConfirmFileWritesBox.IsChecked = _settings.ConfirmFileWrites;
         var allowedFolders = _settings.AllowedFolders ?? [];
         if (allowedFolders.Length == 0)
@@ -80,7 +81,7 @@ public partial class AiSettingsWindow : Window
         if (_initializing || !IsLoaded || LanguageBox.SelectedItem is not ComboBoxItem language) return;
         try
         {
-            DisplayPreferences.Save(new((string)language.Tag, ShowSpeechBubbleBox.IsChecked == true));
+            DisplayPreferences.Save(new((string)language.Tag, ShowSpeechBubbleBox.IsChecked == true, OverGamesBox.IsChecked == true));
             SaveStatus.Text = UiText.Current["DisplaySettingsSaved"];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -88,6 +89,7 @@ public partial class AiSettingsWindow : Window
             _initializing = true;
             LanguageBox.SelectedIndex = DisplayPreferences.Current.Language == "ru" ? 1 : 0;
             ShowSpeechBubbleBox.IsChecked = DisplayPreferences.Current.ShowReplyBubble;
+            OverGamesBox.IsChecked = DisplayPreferences.Current.OverGames;
             _initializing = false;
             SaveStatus.Text = UiText.L("Could not save display settings. ", "Не удалось сохранить настройки отображения. ") + ex.Message;
         }

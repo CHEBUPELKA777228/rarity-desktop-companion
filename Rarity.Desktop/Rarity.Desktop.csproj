@@ -16,14 +16,16 @@
   <ItemGroup>
     <EmbeddedResource Include="Localization\Labels.json" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.65.2" />
     <Resource Include="Assets\Rarity.ico" />
+    <InternalsVisibleTo Include="Rarity.Desktop.Tests" />
     <PackageReference Include="SkiaSharp.Views.WPF" Version="4.151.2" />
     <PackageReference Include="Svg.Skia" Version="5.2.4" />
     <ProjectReference Include="..\Rarity.Core\Rarity.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="Voice\listen.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Voice\requirements-stt.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Voice\listen.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Voice\cosyvoice_worker.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Voice\rvc_worker.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Voice\wake-responses\*.mp3" CopyToOutputDirectory="PreserveNewest" />

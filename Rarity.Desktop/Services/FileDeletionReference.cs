@@ -36,7 +36,7 @@ internal static class FileDeletionReference
             var path = line.Text[(separator + 3)..];
             if (!Path.IsPathFullyQualified(path)) continue;
             var action = line.Text[..separator];
-            if (action == "Удалён файл")
+            if (action is "Удалён файл" or "Перемещён в корзину")
             {
                 if (!createdOnly) return (path, true);
                 deleted.Add(path);

@@ -29,6 +29,8 @@
 "RarityCanSendAScreenshotWhenThe":["Rarity can send a screenshot when the API needs to see the screen.","Рарити может отправить снимок в API, когда для ответа нужен экран."],
 "AllowTheConfiguredApiToUseWindows":["Allow the configured API to use Windows and file tools","Разрешить настроенному API использовать инструменты Windows и файлов"],
 "DoubleClickRarityToOpenTheQuick":["Double-click Rarity to open the quick prompt","Открывать быстрое поле ввода двойным щелчком по Рарити"],
+"OverGames":["Show over games","Поверх игр"],
+"OverGamesHelp":["Clicks pass through Rarity. Use the tray icon to reopen settings. If Rarity disappears in fullscreen, select Borderless in the game.","Клики проходят сквозь Рарити. Настройки доступны по правому клику на значке в трее. Если в игре Рарити не видно, выберите режим «Без рамки»."],
 "ShowAReplyBubbleAboveTheCharacter":["Show a reply bubble above the character","Показывать ответы над Рарити"],
 "AskBeforeCreatingOrOverwritingFiles":["Ask before creating or overwriting files","Спрашивать перед созданием или перезаписью файлов"],
 "AllowedRootFoldersOnePerLineFile":["Allowed root folders, one per line. File access is limited to these folders. Deletion always requires confirmation.","Разрешённые корневые папки (по одной на строку). Файлы доступны только внутри списка; удаление всегда требует подтверждения."],
@@ -109,6 +111,7 @@
 "VoiceInputJarvisRarity":["Voice input: “Jarvis” / “Rarity”","Голосовой ввод «Джарвис» / «Рарити»"],
 "RaritysActions":["Rarity’s actions","Действия Рарити"],
 "AiAndVoiceSettings":["AI and voice settings…","Настройки AI и голоса…"],
+"AnimationStudio":["Animation Studio…","Студия анимации…"],
 "ChatWithRarity":["Chat with Rarity","Диалоги с Рарити"],
 "Chats":["Chats","Диалоги"],
 "NewChat":["＋  New chat","＋  Новый диалог"],
@@ -138,6 +141,7 @@
 "Category":["Category","Категория"],
 "Importance":["Importance","Важность"],
 "Memory":["Memory","Воспоминание"],
+"AnimationStudio2":["Animation Studio","Студия анимации"],
 "Test":["Test","Тест"],
 "Launch":["▶   Launch","▶   Запустить"],
 "CenterView":["Center view","Вид по центру"],
@@ -230,5 +234,6 @@
 "AskRarity":["Ask Rarity","Спросить Рарити"],
 "MessageRarity":["Message Rarity…","Напишите Рарити…"],
 "QuickPromptHint":["Enter to send, Shift+Enter for a new line.","Enter — отправить, Shift+Enter — новая строка."],
-"RarityReply":["Rarity’s reply","Ответ Рарити"]
+"RarityReply":["Rarity’s reply","Ответ Рарити"],
+"BuiltInStudioTitle":["Rarity — Animation Studio","Рарити — Студия анимации"]
 }

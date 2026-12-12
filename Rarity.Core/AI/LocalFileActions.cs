@@ -9,7 +9,7 @@ public static partial class LocalFileActions
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
     public static bool Handles(string name) =>
-        name is "list_files" or "read_text_file" or "write_text_file" or "delete_file" or "read" or "glob" or "grep" or "edit" or "write";
+        name is "copy_file" or "move_file" or "rename_file" or "list_files" or "read_text_file" or "write_text_file" or "delete_file" or "read" or "glob" or "grep" or "edit" or "write";
 
     public static async Task<string> ExecuteAsync(string name, JsonElement args, IReadOnlyList<string> allowedFolders,
         bool confirmWrites, Func<string, string, CancellationToken, Task<bool>> confirm, CancellationToken token,
@@ -34,9 +34,13 @@ public static partial class LocalFileActions
         {
             switch (name)
             {
+                case "copy_file":
+                case "move_file":
+                case "rename_file":
+                    return await TransferAsync(name, path, args, allowedFolders, confirm, token).ConfigureAwait(false);
                 case "list_files":
                     if (!Directory.Exists(path)) return Missing(path, "папка");
-                    var entries = Directory.EnumerateFileSystemEntries(path).Take(100).Select(Path.GetFileName).ToArray();
+                    var entries = Directory.EnumerateFileSystemEntries(path).Where(entry => !SensitivePath(entry) && !File.GetAttributes(entry).HasFlag(FileAttributes.ReparsePoint)).Take(100).Select(Path.GetFileName).ToArray();
                     return FileAction($"Просмотрена папка — {path} (показано {entries.Length} элементов)", string.Join("\n", entries));
                 case "read_text_file":
                     if (!File.Exists(path)) return Missing(path, "файл");
@@ -63,15 +67,24 @@ public static partial class LocalFileActions
                 case "delete_file":
                     if (!File.Exists(path)) return Missing(path, "файл");
                     var identity = ReadStamp(path);
-                    if (!await confirm(englishConfirmation ? "Delete file" : "Удаление файла",
-                            englishConfirmation ? $"Delete this file?\n{path}" : $"Удалить файл?\n{path}", token).ConfigureAwait(false))
+                    var originalId = FileIdentity.Of(path);
+                    if (!await confirm(englishConfirmation ? "Move to Recycle Bin" : "Переместить в корзину",
+                            englishConfirmation ? $"Move this file to the Recycle Bin?\n{path}" : $"Переместить файл в корзину?\n{path}", token).ConfigureAwait(false))
                         return FileAction($"Удаление отклонено — {path}", "Denied: удаление отменено.");
                     token.ThrowIfCancellationRequested();
                     EnsureUnchanged(path, identity);
-                    File.Delete(path);
+                    using (var parents = FileIdentity.LockParents(path))
+                    {
+                        await WindowsRecycleBin.MoveAsync(path, () =>
+                        {
+                            token.ThrowIfCancellationRequested();
+                            EnsureUnchanged(path, identity);
+                            originalId.Check(path);
+                        }).ConfigureAwait(false);
+                    }
                     if (File.Exists(path) || Directory.Exists(path))
-                        return FileAction($"Не удалось удалить файл — {path}", "Denied: путь всё ещё существует после удаления.");
-                    return FileAction($"Удалён файл — {path}", "Файл удалён.");
+                        return FileAction($"Не удалось выполнить операцию — {path}", "Denied: путь всё ещё существует после удаления.");
+                    return FileAction($"Перемещён в корзину — {path}", "Файл перемещён в корзину.");
                 default:
                     return "Denied: неизвестная операция с файлом.";
             }
@@ -86,22 +99,26 @@ public static partial class LocalFileActions
         bool confirmWrites, Func<string, string, CancellationToken, Task<bool>> confirm, CancellationToken token,
         bool englishConfirmation, TextReplacement? replacement = null)
     {
+        RejectSecrets(content);
         if (Utf8.GetByteCount(content) > MaxTextBytes) throw new IOException("Текст превышает 1 МБ.");
         var exists = File.Exists(path);
         if (create && exists) return FileAction($"Запись отклонена — {path}", "Denied: файл уже существует.");
         if ((existingOnly || append) && !exists) return Missing(path, "файл");
         var identity = exists ? ReadStamp(path) : ((long Length, DateTime Write, DateTime Created)?)null;
-        if (confirmWrites &&
+        if (!exists && confirmWrites &&
             !await confirm(englishConfirmation ? "File access" : "Доступ к файлам",
                 englishConfirmation ? $"Allow Rarity to {(exists ? "edit" : "create")} this file?\n{path}"
                     : $"Рарити хочет {(exists ? "изменить" : "создать")} файл:\n{path}\n\nРазрешить?", token).ConfigureAwait(false))
             return FileAction($"Создание/изменение отклонено — {path}", "Denied: запись отменена.");
         token.ThrowIfCancellationRequested();
 
+        var sourceId = exists ? FileIdentity.Of(path) : default;
         var hasBom = false;
+        string? snapshot = null;
         if (exists)
         {
             var (original, bom) = await ReadUtf8Async(path, token).ConfigureAwait(false);
+            snapshot = original;
             hasBom = bom;
             if (replacement is { } edit)
             {
@@ -129,13 +146,24 @@ public static partial class LocalFileActions
                 content = original + separator + content;
             }
         }
+        RejectSecrets(content);
         if (Utf8.GetByteCount(content) + (hasBom ? 3 : 0) > MaxTextBytes) throw new IOException("Текст превышает 1 МБ.");
         if (content.Contains('\0')) throw new IOException("Файл должен содержать обычный текст.");
 
+        if (snapshot is not null && confirmWrites)
+        {
+            var offset=0;
+            while(offset<snapshot.Length && offset<content.Length && snapshot[offset]==content[offset])offset++;
+            string Preview(string value) => value.Substring(offset,Math.Min(350,value.Length-offset));
+            var diff=$"{path}\n@ {offset} (preview)\n- {Preview(snapshot)}\n+ {Preview(content)}";
+            if(!await confirm(englishConfirmation?"Review changes":"Проверить изменения",diff,token).ConfigureAwait(false))
+                return FileAction($"Отмена — {path}", "Denied: отменено.");
+        }
         var parent = Path.GetDirectoryName(path) ?? throw new IOException("Не найдена папка для записи.");
         VerifyNoReparsePoints(path);
         Directory.CreateDirectory(parent);
         VerifyNoReparsePoints(path);
+        using var lockedParents = FileIdentity.LockParents(path);
         var temp = Path.Combine(parent, ".rarity-write-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
@@ -147,8 +175,15 @@ public static partial class LocalFileActions
             }
 
             token.ThrowIfCancellationRequested();
-            if (identity is { } before) EnsureUnchanged(path, before);
+            if (identity is { } before) {
+                EnsureUnchanged(path,before);
+                var current=await ReadUtf8Async(path,token).ConfigureAwait(false);
+                if(current.Item1!=snapshot || current.Item2!=hasBom)throw new IOException("Файл изменился.");
+                EnsureUnchanged(path,before);
+                sourceId.Check(path);
+            }
             else VerifyNoReparsePoints(path);
+            token.ThrowIfCancellationRequested();
             File.Move(temp, path, overwrite: exists && !create);
         }
         finally
@@ -160,13 +195,30 @@ public static partial class LocalFileActions
             }
         }
 
+        // A completed rename must never be retried if cancellation arrives during verification.
+        try
+        {
+            VerifyNoReparsePoints(path);
+            var (saved, savedBom) = await ReadUtf8Async(path, CancellationToken.None).ConfigureAwait(false);
+            if (saved != content || savedBom != hasBom)
+                throw new IOException("Содержимое изменилось после записи.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return FileAction($"Запись выполнена, проверка не пройдена — {path}",
+                "Denied: не удалось подтвердить содержимое после записи. " + ex.Message);
+        }
+
         return FileAction($"{(exists ? "Изменён" : "Создан")} файл — {path}", exists ? "Файл изменён." : "Файл создан.");
     }
 
     private static async Task<(string Text, bool Bom)> ReadUtf8Async(string path, CancellationToken token)
     {
+        VerifyNoReparsePoints(path);
+        using var parents = FileIdentity.LockParents(path);
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
+        FileIdentity.ValidateHandle(input.SafeFileHandle, path);
         if (input.Length > MaxTextBytes) throw new IOException("Файл превышает 1 МБ.");
         var bytes = new byte[(int)input.Length];
         await input.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
@@ -175,7 +227,16 @@ public static partial class LocalFileActions
         try { text = Utf8.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0)); }
         catch (DecoderFallbackException) { throw new IOException("Файл не является текстом UTF-8."); }
         if (text.Contains('\0')) throw new IOException("Файл содержит двоичные данные.");
+        RejectSecrets(text);
         return (text, hasBom);
+    }
+
+    private static void RejectSecrets(string text)
+    {
+        if (System.Text.RegularExpressions.Regex.IsMatch(text,
+            @"(?im)(?:-----BEGIN [\w ]*PRIVATE KEY-----|\b(?:sk[-_]|kl_live_|gh[pousr]_|github_pat_)[\w-]{16,}|(?:api[_-]?key|password|access_token|client_secret)[""']?\s*[:=]\s*[""']?[^\s""']{6,})",
+            System.Text.RegularExpressions.RegexOptions.NonBacktracking))
+            throw new IOException("Файл содержит возможный секрет.");
     }
 
     private static string FindUnusedName(string path)
@@ -212,6 +273,9 @@ public static partial class LocalFileActions
         if (roots.Length == 0) return (requested, "в настройках не выбраны разрешённые папки.");
 
         var original = requested;
+        if (requested.StartsWith(@"\\") || requested.StartsWith("//") || requested.Any(char.IsControl) ||
+            requested.Split(['/', '\\']).Any(part => part == ".."))
+            return (original, "путь находится вне разрешённых папок или содержит недопустимые символы.");
         if (requested.StartsWith(@"\\?\", StringComparison.Ordinal) || requested.StartsWith(@"\\.\", StringComparison.Ordinal) ||
             (Path.IsPathRooted(requested) && !Path.IsPathFullyQualified(requested)))
             return (original, "неподдерживаемый путь Windows.");
@@ -272,8 +336,14 @@ public static partial class LocalFileActions
                 (stem[3] is >= '0' and <= '9' or '¹' or '²' or '³'));
     }
 
+    private static bool SensitivePath(string path) => path.Split(['/', '\\']).Any(part =>
+        part.ToLowerInvariant() is ".ssh" or ".aws" or ".azure" or ".gnupg" or ".git" or ".npmrc" or ".netrc" or "secrets.json" or "credentials" or "login data" or "cookies" or "local state" or "key4.db" or "logins.json" ||
+        part.StartsWith(".env",StringComparison.OrdinalIgnoreCase) ||
+        Path.GetExtension(part).ToLowerInvariant() is ".pem" or ".key" or ".pfx" or ".kdbx" or ".p12");
+
     private static void VerifyNoReparsePoints(string path)
     {
+        if (SensitivePath(path)) throw new IOException("Закрытый путь.");
         for (var current = path; current is not null; current = Path.GetDirectoryName(current))
         {
             try

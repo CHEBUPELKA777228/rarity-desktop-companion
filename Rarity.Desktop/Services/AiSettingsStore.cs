@@ -61,10 +61,13 @@ public sealed class AiSettingsStore
         string.Equals(SpeechProfiles.SpeechUrl(settings).TrimEnd('/'), settings.ApiBaseUrl.TrimEnd('/'),
             StringComparison.OrdinalIgnoreCase);
 
+    internal static event Action? SettingsChanged;
+
     public void Save(AiSettings settings, string apiKey, string? ttsApiKey = null, string? compatibleTtsKey = null)
     {
         Directory.CreateDirectory(_directory);
         WriteAtomic(SettingsPath, JsonSerializer.Serialize(settings, JsonOptions));
+        SettingsChanged?.Invoke();
         SaveProtectedKey(ApiKeyPath, apiKey);
         if (ttsApiKey is not null) SaveProtectedKey(TtsApiKeyPath, ttsApiKey);
         if (compatibleTtsKey is not null) SaveProtectedKey(CompatibleTtsApiKeyPath, compatibleTtsKey);
@@ -76,6 +79,7 @@ public sealed class AiSettingsStore
         SaveProtectedKey(TtsApiKeyPath, ttsApiKey);
         SaveProtectedKey(CompatibleTtsApiKeyPath, compatibleTtsKey);
         WriteAtomic(SettingsPath, JsonSerializer.Serialize(settings, JsonOptions));
+        SettingsChanged?.Invoke();
     }
 
     private void SaveProtectedKey(string path, string apiKey)

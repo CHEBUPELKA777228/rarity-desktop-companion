@@ -64,7 +64,7 @@ public partial class CharacterWindow
                 }
                 if (data.TryGetProperty("command", out var command) && command.GetString() is string text)
                 {
-                    if (IsQuickPromptOpen || _quickPromptReplyActive || DialogueClient.IsBackgroundVoiceCommand(text)) EnsureDialogue();
+                    if (IsQuickPromptOpen || _quickPromptReply is { IsCompleted: false } || DialogueClient.IsBackgroundVoiceCommand(text)) EnsureDialogue();
                     else OpenDialogue();
                     _ = _dialogue!.SubmitVoice(text);
                 }

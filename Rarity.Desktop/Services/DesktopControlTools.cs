@@ -11,7 +11,7 @@ using Rarity.Core.Desktop;
 namespace Rarity.Desktop.Services;
 
 /// <summary>Local desktop actions offered only when screen tools are enabled for a loopback model.</summary>
-internal static class DesktopControlTools
+internal static partial class DesktopControlTools
 {
     private const uint InputMouse = 0;
     private const uint InputKeyboard = 1;
@@ -96,11 +96,13 @@ internal static class DesktopControlTools
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, [In] Input[] inputs, int inputSize);
 
-    internal static bool IsTool(string name) => name is "list_windows" or "open_application" or "focus_window" or "minimize_window" or "close_window" or
+    internal static bool IsTool(string name) => name is "observe_window" or "window_scroll" or "youtube_play" or "youtube_next" or "window_text" or "open_tab" or "youtube_search" or "window_pointer" or "window_drag" or "media_control" or "list_windows" or "open_application" or "focus_window" or "minimize_window" or "close_window" or
         "click_at" or "scroll_at" or "type_text" or "press_keys";
 
     internal static string Execute(AiToolCall call, AiSettings settings, Func<string, string, bool> confirmAction, CancellationToken token)
     {
+        if (!settings.AllowScreenTools || !AiToolRegistry.Get(settings, forDirectCommands: true).Any(tool => tool.Name == call.Name))
+            return "Denied: действие отключено в настройках.";
         if (!AiToolRegistry.TryReadArgs(call.ArgumentsJson, out var args)) return "Denied: invalid tool arguments.";
         string Text(string name, bool trim = true)
         {
@@ -108,24 +110,50 @@ internal static class DesktopControlTools
                 ? value.GetString() ?? "" : "";
             return trim ? text.Trim() : text;
         }
+        token.ThrowIfCancellationRequested();
+        if (call.Name is "focus_window" or "minimize_window")
+        {
+            var selected = FindWindow(Text("title"), token, out var matches);
+            if (matches is not null) return MultipleWindows(matches);
+            if (selected is null) return "Denied: окно не найдено.";
+            if (!Allowed(selected) || Exact(GetWindows(token),selected.Title)!=selected)
+                return "Denied: укажи уникальное разрешённое окно.";
+            if (!confirmAction("Подтверждение",call.Name+" — "+selected.Title)) return "Denied: отменено.";
+            token.ThrowIfCancellationRequested();
+            if (Exact(GetWindows(token),selected.Title)!=selected) return "Denied: окно изменилось.";
+            return call.Name=="focus_window" ? ActivateWindow(selected,token) : MinimizeSelected(selected,token);
+        }
+        if (call.Name=="open_application")
+        {
+            var target=Text("target");
+            if (!AppAliases.ContainsKey(target)) return "Denied: выбери разрешённое приложение по имени.";
+            if (!confirmAction("Открыть приложение?",target)) return "Denied: отменено.";
+            token.ThrowIfCancellationRequested();
+        }
         return call.Name switch
         {
+            "observe_window" => ObserveWindow(Text("title"), token),
+            "window_scroll" => ScrollWindow(Text("title"), args, confirmAction, token),
+            "window_text" => InsertInWindow(Text("title"),Text("text",false),confirmAction,token),
+            "open_tab" => OpenTab(Text("url"),confirmAction,token),
+            "youtube_next" or "youtube_play" => YouTubePlayer.ExecuteAsync(call.Name,Text("query"),confirmAction,token).GetAwaiter().GetResult(),
+            "youtube_search" => OpenTab("https://www.youtube.com/results?search_query="+Uri.EscapeDataString(Text("query")),confirmAction,token),
+            "window_drag" or "window_pointer" => ScopedPointer(args,call.Name=="window_drag",confirmAction,token),
+            "media_control" => Media(Text("action"),token),
             "list_windows" => ListWindows(token),
             "open_application" => OpenApplication(Text("target"), settings, token),
-            "focus_window" => FocusWindow(Text("title"), token),
-            "minimize_window" => MinimizeWindow(Text("title"), token),
+
+
             "close_window" => CloseWindow(Text("title"), confirmAction, token),
             "click_at" => ClickAt(args, confirmAction, token),
             "scroll_at" => ScrollAt(args, token),
-            "type_text" => TypeText(Text("text", trim: false), token),
-            "press_keys" => PressKeys(args, confirmAction, token),
             _ => "Denied: unknown desktop tool."
         };
     }
 
     private static string ListWindows(CancellationToken token)
     {
-        var windows = GetWindows(token);
+        var windows = GetWindows(token).Where(Allowed).ToList();
         if (windows.Count == 0) return UiText.L("I did not find any windows on the current desktop.", "Не нашла окон на текущем рабочем столе.");
         return string.Join("\n", windows.Take(80).Select(w =>
             $"{w.Title} — {w.ProcessName}{(IsIconic(w.Handle) ? UiText.L(" (minimized)", " (свёрнуто)") : "")}"));
@@ -145,7 +173,7 @@ internal static class DesktopControlTools
         {
             var existing = FindWindow(target, token, out var ambiguous);
             if (ambiguous is not null) return MultipleWindows(ambiguous);
-            if (existing is not null) return ActivateWindow(existing, token);
+            if (existing is not null && Allowed(existing) && existing.ProcessName.Equals(target,StringComparison.OrdinalIgnoreCase)) return ActivateWindow(existing, token);
             if (!AppAliases.TryGetValue(target, out var alias))
             {
                 var app = FindInstalledApp(target, token, out var candidates);
@@ -328,18 +356,10 @@ internal static class DesktopControlTools
         return false;
     }
 
-    private static string FocusWindow(string title, CancellationToken token)
-    {
-        var window = FindWindow(title, token, out var ambiguous);
-        if (ambiguous is not null) return MultipleWindows(ambiguous);
-        if (window is null) return UiText.L("Denied: I could not find a window with that title.", "Denied: не нашла окно с таким названием.");
-        return ActivateWindow(window, token);
-    }
-
     private static string ActivateWindow(WindowInfo window, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!SameWindow(window)) return UiText.L("Denied: the window has already closed.", "Denied: окно уже закрылось.");
+        if (!SameWindow(window) || Exact(GetWindows(token),window.Title)!=window) return UiText.L("Denied: the window has already closed.", "Denied: окно уже закрылось.");
         if (IsIconic(window.Handle) &&
             (!ShowWindowAsync(window.Handle, SwRestore) || !WaitForWindow(window, () => !IsIconic(window.Handle), token)))
             return UiText.F($"Denied: окно «{window.Title}» не развернулось.", "Denied: the “{0}” window did not restore.");
@@ -350,13 +370,9 @@ internal static class DesktopControlTools
             : UiText.F($"Denied: Windows не перевела окно «{window.Title}» на передний план.", "Denied: Windows did not bring the “{0}” window to the front.");
     }
 
-    private static string MinimizeWindow(string title, CancellationToken token)
+    private static string MinimizeSelected(WindowInfo window, CancellationToken token)
     {
-        var window = FindWindow(title, token, out var ambiguous);
-        if (ambiguous is not null) return MultipleWindows(ambiguous);
-        if (window is null) return UiText.L("Denied: I could not find a window with that title.", "Denied: не нашла окно с таким названием.");
-        token.ThrowIfCancellationRequested();
-        if (!SameWindow(window)) return UiText.L("Denied: the window has already closed.", "Denied: окно уже закрылось.");
+        if (!SameWindow(window) || Exact(GetWindows(token),window.Title)!=window) return UiText.L("Denied: the window has already closed.", "Denied: окно уже закрылось.");
         if (IsIconic(window.Handle)) return UiText.F($"Окно «{window.Title}» уже свёрнуто.", "The “{0}” window is already minimized.");
         return ShowWindowAsync(window.Handle, SwMinimize) && WaitForWindow(window, () => IsIconic(window.Handle), token)
             ? UiText.F($"Свернула окно «{window.Title}».", "Minimized the “{0}” window.")
@@ -365,14 +381,13 @@ internal static class DesktopControlTools
 
     private static string CloseWindow(string title, Func<string, string, bool> confirmAction, CancellationToken token)
     {
-        var window = FindWindow(title, token, out var ambiguous);
-        if (ambiguous is not null) return MultipleWindows(ambiguous);
-        if (window is null) return UiText.L("Denied: I could not find a window with that title.", "Denied: не нашла окно с таким названием.");
+        var window = Exact(GetWindows(token), title);
+        if (window is null || !Allowed(window)) return "Denied: укажи уникальный точный заголовок разрешённого окна.";
         if (window.ProcessId == (uint)Environment.ProcessId) return UiText.L("Denied: Rarity cannot close her own windows with this command.", "Denied: Рарити не закрывает собственные окна этой командой.");
         if (!confirmAction(UiText.L("Close window", "Закрытие окна"), UiText.F($"Закрыть окно «{window.Title}»? Приложение может показать собственный запрос о сохранении.", "Close “{0}”? The application may prompt you to save your work.")))
             return UiText.L("Denied: closing the window was canceled.", "Denied: закрытие окна отменено.");
         token.ThrowIfCancellationRequested();
-        if (!SameWindow(window)) return UiText.L("Denied: the window has already closed.", "Denied: окно уже закрылось.");
+        if (!SameWindow(window) || Exact(GetWindows(token),window.Title)!=window) return UiText.L("Denied: the window has already closed.", "Denied: окно уже закрылось.");
         return PostMessage(window.Handle, WmClose, IntPtr.Zero, IntPtr.Zero)
             ? UiText.F($"Отправила окну «{window.Title}» команду закрытия.", "Sent a close request to the “{0}” window.")
             : UiText.L("Denied: Windows did not accept the close request.", "Denied: Windows не приняла команду закрытия.");

@@ -3,6 +3,10 @@ using System.Text.RegularExpressions;
 
 namespace Rarity.Core.AI;
 
+public sealed record FileTransfer(
+    [property: System.Text.Json.Serialization.JsonPropertyName("path")] string Source,
+    [property: System.Text.Json.Serialization.JsonPropertyName("destination")] string Destination);
+
 public static partial class DesktopFileCommands
 {
     private const RegexOptions MatchOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
@@ -17,7 +21,50 @@ public static partial class DesktopFileCommands
     {
         call = null;
         message = null;
-        var match = Command().Match(request);
+        var instruction = Regex.Replace(request.Trim(), @"^(?:(?:рарити|джарвис|jarvis|rarity|please|пожалуйста)[, ]+)+", "", MatchOptions);
+        var transfer = Regex.Match(instruction, @"^(?<verb>скопируй|копируй|перенеси|перемести|переименуй|copy|move|rename)\s+(?:файл|file)\s+(?<args>.+)$", MatchOptions);
+        if (transfer.Success)
+        {
+            var operands = transfer.Groups["args"].Value;
+            var separators = Regex.Matches(operands, @"\s+(?:в|как|на|to|as)\s+", MatchOptions)
+                .Where(m => !InQuotes(operands, m.Index)).ToArray();
+            if (separators.Length != 1)
+            {
+                message = "Укажи исходный и конечный файл. Например, скопируй файл «a.txt» в «b.txt».";
+                return true;
+            }
+            var split = separators[0];
+            var source = Unquote(operands[..split.Index].Trim());
+            var destination = Unquote(operands[(split.Index + split.Length)..].Trim());
+            var tool = transfer.Groups["verb"].Value.ToLowerInvariant() switch
+            {
+                "скопируй" or "копируй" or "copy" => "copy_file",
+                "переименуй" or "rename" => "rename_file",
+                _ => "move_file"
+            };
+            call = new(Guid.NewGuid().ToString("N"), tool, JsonSerializer.Serialize(new FileTransfer(source, destination)));
+            return true;
+        }
+        var replace = Regex.Match(instruction, @"^(?:замени в файле|replace in file)\s+[«""](?<path>[^»""]+)[»""]\s+[«""](?<old>[^»""]+)[»""]\s+(?:на|with)\s+[«""](?<new>[^»""]*)[»""]$", MatchOptions);
+        if (replace.Success)
+        {
+            call = new(Guid.NewGuid().ToString("N"), "edit", JsonSerializer.Serialize(new
+            {
+                path = replace.Groups["path"].Value, oldString = replace.Groups["old"].Value, newString = replace.Groups["new"].Value
+            }));
+            return true;
+        }
+        var find = Regex.Match(instruction, @"^(?:найди|find)\s+(?<kind>файлы|files|текст|text)\s+[«""](?<pattern>[^»""]+)[»""]\s+(?:в папке|in folder)\s+(?<root>.+)$", MatchOptions);
+        if (find.Success)
+        {
+            var tool = find.Groups["kind"].Value.ToLowerInvariant() is "файлы" or "files" ? "glob" : "grep";
+            call = new(Guid.NewGuid().ToString("N"), tool, JsonSerializer.Serialize(new
+            {
+                path = Unquote(find.Groups["root"].Value), pattern = find.Groups["pattern"].Value, literal = true
+            }));
+            return true;
+        }
+        var match = Command().Match(instruction);
         if (!match.Success) return false;
 
         var operation = match.Groups["verb"].Value.ToLowerInvariant();

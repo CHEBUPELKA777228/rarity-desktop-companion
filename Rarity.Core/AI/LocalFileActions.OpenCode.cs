@@ -21,6 +21,7 @@ public static partial class LocalFileActions
         var limit = IntArgument(args, "limit", 120, 1, 300);
         if (Directory.Exists(path))
             return FileAction($"Просмотрена папка — {path}", string.Join("\n", Directory.EnumerateFileSystemEntries(path)
+                .Where(entry => !SensitivePath(entry) && !File.GetAttributes(entry).HasFlag(FileAttributes.ReparsePoint))
                 .Skip(offset - 1).Take(limit).Select(Path.GetFileName)));
         if (!File.Exists(path)) return Missing(path, "файл");
         var (text, _) = await ReadUtf8Async(path, token).ConfigureAwait(false);
@@ -76,6 +77,7 @@ public static partial class LocalFileActions
             token.ThrowIfCancellationRequested();
             var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
             if ((!hidden && relative.Split('/').Any(piece => piece.StartsWith('.'))) || !fileFilter.IsMatch(relative)) continue;
+            if (SensitivePath(file)) continue;
             VerifyNoReparsePoints(file);
             if (!grep) results.Add(file);
             else

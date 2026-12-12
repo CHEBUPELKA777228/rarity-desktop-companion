@@ -42,7 +42,7 @@ internal static class AiComputerTools
         }
         if (call.Name is "web_fetch" or "webfetch") return await FetchAsync(Arg("url"), token);
         return await Task.Run(() => LocalFileActions.ExecuteAsync(call.Name, args, settings.AllowedFolders ?? [],
-            settings.ConfirmFileWrites, ConfirmFileAsync, token, englishConfirmation: !UiText.IsRussian), token).ConfigureAwait(false);
+            settings.ConfirmFileWrites || call.Name is "write" or "edit" || (call.Name=="write_text_file" && !(args.TryGetProperty("create_new",out var create) && create.ValueKind==JsonValueKind.True)), ConfirmFileAsync, token, englishConfirmation: !UiText.IsRussian), token).ConfigureAwait(false);
     }
 
     public static bool IsFileTool(AiToolCall call) => LocalFileActions.Handles(call.Name);
