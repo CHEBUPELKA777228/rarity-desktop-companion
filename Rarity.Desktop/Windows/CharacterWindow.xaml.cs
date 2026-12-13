@@ -358,7 +358,10 @@ public partial class CharacterWindow : Window
     }
 
     private string CaptureAiState() =>
-        _scene is null ? "персонаж загружается" :
+        _scene is null ? UiText.L("Loading character", "персонаж загружается") :
+            !UiText.IsRussian ?
+            $"Action: {_scene.CurrentAction}; moving: {_scene.IsWalking}; dragging: {_userDragging}; chat open: {_dialogue is { IsVisible: true }}; reply: {_dialoguePhase}; " +
+            $"face: {_dialogueFace ?? "neutral"}; animation: {_scene.CurrentAction}; animations: {string.Join(",", _scene.BodyClipNames.Where(n => n != "walk"))}; faces: {string.Join(",", new[]{"happy","sad","worried","curious","neutral"}.Where(_scene.SupportsFace))}" :
             $"действие: {_scene.CurrentAction}; перемещение: {(_scene.IsWalking ? "да" : "нет")}; " +
             $"занята пользовательским перетаскиванием: {(_userDragging ? "да" : "нет")}; " +
             $"чат открыт: {(_dialogue is { IsVisible: true } ? "да" : "нет")}; " +
@@ -407,19 +410,19 @@ public partial class CharacterWindow : Window
             if (_scene is null && _loading is { } loading)
                 await loading.WaitAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
-            if (_scene is null || !IsLoaded) return "Denied: персонаж ещё не загружен.";
+            if (_scene is null || !IsLoaded) return UiText.L("Denied: The character is still loading.", "Denied: персонаж ещё не загружен.");
         }
         switch (call.Name)
         {
             case "preview_capture":
             case "capture_screen":
-                if (CaptureTarget.Read(call.ArgumentsJson) is not { } target) return "Denied: укажи одно окно или монитор.";
+                if (CaptureTarget.Read(call.ArgumentsJson) is not { } target) return UiText.L("Denied: Select one window or monitor.", "Denied: укажи одно окно или монитор.");
                 var image = await Task.Run(() => target.Capture(cancellation), cancellation).WaitAsync(TimeSpan.FromSeconds(7), cancellation);
                 if (call.Name != "preview_capture" || image.StartsWith("Denied:")) return image;
                 var preview = await Task.Run(() => CaptureTarget.Decode(image), cancellation);
                 cancellation.ThrowIfCancellationRequested();
                 target.ShowPreview(preview);
-                return "Снимок открыт локально.";
+                return UiText.L("Preview opened locally.", "Снимок открыт локально.");
             case "move_cursor":
                 cancellation.ThrowIfCancellationRequested();
                 return await MoveCursorWithMagicAsync(call.ArgumentsJson, cancellation);
@@ -433,7 +436,7 @@ public partial class CharacterWindow : Window
                     _voiceFaceUntil = default;
                     ReactToDialogueEmotion(face);
                     _voiceFaceUntil = _clock.Elapsed + TimeSpan.FromSeconds(4);
-                    return "Выражение изменено.";
+                    return UiText.L("Expression changed.", "Выражение изменено.");
                 }
                 if (!AiToolRegistry.TryReadName(call.ArgumentsJson, out var expression) || _scene is null || !_scene.ExpressionNames.Contains(expression))
                     return "Denied: expression is invalid or unavailable.";

@@ -41,6 +41,8 @@ internal sealed record PersonaProfile
                 @"Для Eleven v4\b.*?передаются Eleven v4\.|Для озвучки Eleven v4\b.*?\[witch voice\]\.|For Eleven v4\b.*?passed to Eleven v4\.",
                 "", RegexOptions.Singleline | RegexOptions.IgnoreCase).Trim()
             : SpeechStyle;
+        if (!UiText.IsRussian)
+            return $"{Identity}\n\nPersonality: {Personality}\nSpeech: {style}\nValues: {Values}\nInterests: {Interests}\nKnowledge: {Knowledge}\nRelationships: {Relationships}\nRules: {BehavioralRules}\nEmotions: {EmotionalRange}";
         return $"{Identity}\n\nЛичность: {Personality}\nМанера речи: {style}\nЦенности: {Values}\nИнтересы: {Interests}\nЗнания и ограничения: {Knowledge}\nОтношения: {Relationships}\nПравила: {BehavioralRules}\nЭмоциональный диапазон: {EmotionalRange}";
     }
 }
@@ -56,7 +58,7 @@ internal static class PersonaStore
             if (File.Exists(PathName)) return JsonSerializer.Deserialize<PersonaProfile>(File.ReadAllText(PathName)) ?? new();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
-        var profile = new PersonaProfile();
+        var profile = PersonaProfile.DefaultForEditor();
         Save(profile);
         return profile;
     }

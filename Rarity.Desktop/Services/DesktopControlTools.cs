@@ -102,7 +102,7 @@ internal static partial class DesktopControlTools
     internal static string Execute(AiToolCall call, AiSettings settings, Func<string, string, bool> confirmAction, CancellationToken token)
     {
         if (!settings.AllowScreenTools || !AiToolRegistry.Get(settings, forDirectCommands: true).Any(tool => tool.Name == call.Name))
-            return "Denied: действие отключено в настройках.";
+            return UiText.L("Denied: This action is disabled in settings.", "Denied: действие отключено в настройках.");
         if (!AiToolRegistry.TryReadArgs(call.ArgumentsJson, out var args)) return "Denied: invalid tool arguments.";
         string Text(string name, bool trim = true)
         {
@@ -115,19 +115,19 @@ internal static partial class DesktopControlTools
         {
             var selected = FindWindow(Text("title"), token, out var matches);
             if (matches is not null) return MultipleWindows(matches);
-            if (selected is null) return "Denied: окно не найдено.";
+            if (selected is null) return UiText.L("Denied: Window not found.", "Denied: окно не найдено.");
             if (!Allowed(selected) || Exact(GetWindows(token),selected.Title)!=selected)
-                return "Denied: укажи уникальное разрешённое окно.";
-            if (!confirmAction("Подтверждение",call.Name+" — "+selected.Title)) return "Denied: отменено.";
+                return UiText.L("Denied: Specify one allowed window.", "Denied: укажи уникальное разрешённое окно.");
+            if (!confirmAction(UiText.L("Confirm window action", "Подтверждение"),call.Name+" — "+selected.Title)) return UiText.L("Denied: Canceled.", "Denied: отменено.");
             token.ThrowIfCancellationRequested();
-            if (Exact(GetWindows(token),selected.Title)!=selected) return "Denied: окно изменилось.";
+            if (Exact(GetWindows(token),selected.Title)!=selected) return UiText.L("Denied: The window changed.", "Denied: окно изменилось.");
             return call.Name=="focus_window" ? ActivateWindow(selected,token) : MinimizeSelected(selected,token);
         }
         if (call.Name=="open_application")
         {
             var target=Text("target");
-            if (!AppAliases.ContainsKey(target)) return "Denied: выбери разрешённое приложение по имени.";
-            if (!confirmAction("Открыть приложение?",target)) return "Denied: отменено.";
+            if (!AppAliases.ContainsKey(target)) return UiText.L("Denied: Specify an allowed app by name.", "Denied: выбери разрешённое приложение по имени.");
+            if (!confirmAction(UiText.L("Open this app?", "Открыть приложение?"),target)) return UiText.L("Denied: Canceled.", "Denied: отменено.");
             token.ThrowIfCancellationRequested();
         }
         return call.Name switch
@@ -382,7 +382,7 @@ internal static partial class DesktopControlTools
     private static string CloseWindow(string title, Func<string, string, bool> confirmAction, CancellationToken token)
     {
         var window = Exact(GetWindows(token), title);
-        if (window is null || !Allowed(window)) return "Denied: укажи уникальный точный заголовок разрешённого окна.";
+        if (window is null || !Allowed(window)) return UiText.L("Denied: Give the exact title of one allowed window.", "Denied: укажи уникальный точный заголовок разрешённого окна.");
         if (window.ProcessId == (uint)Environment.ProcessId) return UiText.L("Denied: Rarity cannot close her own windows with this command.", "Denied: Рарити не закрывает собственные окна этой командой.");
         if (!confirmAction(UiText.L("Close window", "Закрытие окна"), UiText.F($"Закрыть окно «{window.Title}»? Приложение может показать собственный запрос о сохранении.", "Close “{0}”? The application may prompt you to save your work.")))
             return UiText.L("Denied: closing the window was canceled.", "Denied: закрытие окна отменено.");

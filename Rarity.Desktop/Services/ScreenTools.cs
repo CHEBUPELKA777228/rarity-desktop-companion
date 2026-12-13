@@ -135,25 +135,25 @@ internal static class ScreenTools
     internal static string CaptureClient(nint hwnd, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!WindowCaptureGate.Wait(0, token)) return "Denied: предыдущий снимок ещё не завершён.";
+        if (!WindowCaptureGate.Wait(0, token)) return UiText.L("Denied: Another capture is still in progress.", "Denied: предыдущий снимок ещё не завершён.");
         try
         {
             if (hwnd == 0 || IsIconic(hwnd) || IsHungAppWindow(hwnd) || !GetClientRect(hwnd, out var rect) ||
                 rect.Width < 1 || rect.Height < 1 || (long)rect.Width * rect.Height > 16_000_000)
-                return "Denied: окно недоступно для снимка.";
+                return UiText.L("Denied: Cannot capture that window.", "Denied: окно недоступно для снимка.");
             using var bitmap = new System.Drawing.Bitmap(rect.Width, rect.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
             using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
             {
                 var dc = graphics.GetHdc();
                 try
                 {
-                    if (!PrintWindow(hwnd, dc, 3)) return "Denied: окно не предоставило изображение.";
+                    if (!PrintWindow(hwnd, dc, 3)) return UiText.L("Denied: The window did not return an image.", "Denied: окно не предоставило изображение.");
                 }
                 finally { graphics.ReleaseHdc(dc); }
             }
             token.ThrowIfCancellationRequested();
             if (!GetClientRect(hwnd, out var current) || rect != current || IsIconic(hwnd))
-                return "Denied: окно изменилось.";
+                return UiText.L("Denied: The window changed.", "Denied: окно изменилось.");
             using var stream = new MemoryStream();
             bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Jpeg);
             return "data:image/jpeg;base64," + Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);

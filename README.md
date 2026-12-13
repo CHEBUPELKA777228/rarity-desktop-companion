@@ -1,6 +1,12 @@
 # Rarity Desktop Companion
 
-Rarity is an animated Windows companion you can talk to, type to, and ask to help with everyday desktop tasks. She walks across your monitors, looks toward the pointer, changes expression, and moves her mouth while speaking. The interface is available in English and Russian.
+An animated companion for Windows that walks across your desktop, follows your pointer with her eyes, and helps with everyday tasks by voice or text.
+
+**[Download Portable](https://github.com/CHEBUPELKA777228/rarity-desktop-companion/releases/download/v2/Rarity-v2-Windows-x64-Portable.zip)** · **[Download Lite](https://github.com/CHEBUPELKA777228/rarity-desktop-companion/releases/download/v2/Rarity-v2-Windows-x64-Lite.zip)** · [Command reference](docs/COMMANDS.md) · [Русское руководство](docs/PROJECT_GUIDE_RU.md)
+
+![Rarity walking across the desktop](docs/assets/rarity-walk.gif)
+
+> **Source vs. v2** — The latest source adds more English commands and language-aware microphone setup. The v2 downloads below are unchanged. Portable v2 bundles Russian speech recognition only. Build from source for the English voice instructions below.
 
 ## Download for Windows x64
 
@@ -26,7 +32,13 @@ Both editions have the same desktop features. **Voice input** turns your speech 
 
 **For faster replies on lower-end PCs**, I recommend a hosted chat model and ElevenLabs. This keeps both inference workloads off your PC. Cloud providers may charge for usage and receive the data needed for each request.
 
-## What you can do in v2
+## Try a command
+
+Double-click Rarity and type **Go to the cursor**. Try **Smile**, **Open Notepad**, or **Play Me at the zoo on YouTube**. In Russian, try **Иди к курсору** or **Открой блокнот**. See the [full command reference](docs/COMMANDS.md) for permissions, exact syntax, and cancellation in the current source.
+
+![Rarity watching the mouse pointer as it moves](docs/assets/rarity-cursor.gif)
+
+## Features and permissions
 
 | Feature | How it works |
 |---|---|
@@ -52,7 +64,15 @@ The [optional setup ZIP](https://github.com/CHEBUPELKA777228/rarity-desktop-comp
 
 The first synthesis can take longer while the model loads. The starter voice uses the [upstream CosyVoice demo](https://github.com/FunAudioLLM/CosyVoice). To use your own voice, place a clean WAV you have permission to use in the voice folder. In `rarity-voice.json`, set `reference` to the WAV filename and `transcript` to the words spoken in it. Save as UTF-8 and restart Rarity.
 
-## Microphone setup for Lite
+## English and Russian voice input
+
+New profiles start in **English (US)**. Choose **English (US)** or **Русский** in the appearance settings. Existing profiles keep their saved language. The current source uses this choice for the default recognition model and reply language. A custom model path overrides automatic selection.
+
+1. Download [US English](https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip) or [Russian](https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip). Extract the model folder into `%LOCALAPPDATA%\RarityVoice` or select the extracted folder in voice input settings.
+2. Select your Python executable. Turn the microphone off and back on after changes.
+3. Say “Jarvis, go to the cursor” or “Рарити, открой блокнот” with the matching model. Both Rarity and Jarvis work as wake words.
+
+### Python for Lite and source builds
 
 From the extracted app directory, install the speech packages into the Python environment you plan to use.
 
@@ -60,7 +80,7 @@ From the extracted app directory, install the speech packages into the Python en
 python -m pip install -r Voice/requirements-stt.txt
 ```
 
-Extract the [Russian Vosk model](https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip). Select your Python executable and the extracted model folder in the voice input settings. Portable users with an existing profile can set the Python field to `python` and clear the model path to use the bundled defaults through `Start Rarity.cmd`.
+For a source checkout, run the command from `Rarity.Desktop`. For Portable v2 with Russian input, use `Start Rarity.cmd`.
 
 ## Build from source
 

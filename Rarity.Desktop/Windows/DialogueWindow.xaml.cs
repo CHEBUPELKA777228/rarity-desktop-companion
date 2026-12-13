@@ -229,7 +229,7 @@ public partial class DialogueWindow : Window
     {
         if (!DialogueClient.IsHoldRequest(text)) return false;
         Suspend();
-        Status.Text = "Остановилась.";
+        Status.Text = UiText.L("Stopped.", "Остановилась.");
         return true;
     }
 

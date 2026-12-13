@@ -22,7 +22,7 @@ public static partial class DesktopFileCommands
         call = null;
         message = null;
         var instruction = Regex.Replace(request.Trim(), @"^(?:(?:рарити|джарвис|jarvis|rarity|please|пожалуйста)[, ]+)+", "", MatchOptions);
-        var transfer = Regex.Match(instruction, @"^(?<verb>скопируй|копируй|перенеси|перемести|переименуй|copy|move|rename)\s+(?:файл|file)\s+(?<args>.+)$", MatchOptions);
+        var transfer = Regex.Match(instruction, @"^(?<verb>скопируй|копируй|перенеси|перемести|переименуй|copy|move|rename)\s+(?:файл|(?:the )?file)\s+(?<args>.+)$", MatchOptions);
         if (transfer.Success)
         {
             var operands = transfer.Groups["args"].Value;
@@ -72,7 +72,7 @@ public static partial class DesktopFileCommands
             @"^(?:под\s+названием|с\s+названием|named|called)\s+", "", MatchOptions);
         var content = "";
         var hasContent = false;
-        if (operation is not ("удали" or "удалить" or "сотри" or "delete" or "remove" or "прочитай" or "read" or "покажи" or "перечисли" or "list"))
+        if (operation is not ("удали" or "удалить" or "сотри" or "delete" or "remove" or "прочитай" or "open" or "открой" or "read" or "покажи" or "перечисли" or "list"))
         {
             var tail = FindSeparator(target);
             if (tail.Success)
@@ -103,7 +103,7 @@ public static partial class DesktopFileCommands
         target = Unquote(target.Trim());
         var listing = operation is "перечисли" or "list" ||
             operation == "покажи" && match.Groups["kind"].Value.Equals("файлы", StringComparison.OrdinalIgnoreCase);
-        var reading = operation is "прочитай" or "read" || operation == "покажи" && !listing;
+        var reading = operation is "прочитай" or "открой" or "open" or "read" || operation == "покажи" && !listing;
         var deleting = operation is "удали" or "удалить" or "сотри" or "delete" or "remove";
         var creating = operation is "создай" or "создать" or "сделай" or "сделать" or "create" or "make";
         var appending = operation is "добавь" or "допиши" or "append";
@@ -127,7 +127,7 @@ public static partial class DesktopFileCommands
         }
 
         var autoName = creating && target.Length == 0;
-        var path = autoName ? "Новый текстовый файл.txt" : target;
+        var path = autoName ? (operation is "create" or "make" ? "New text file.txt" : "Новый текстовый файл.txt") : target;
         if (folder is not null && !Path.IsPathRooted(path)) path = Path.Combine(folder, path);
         var name = listing ? "list_files" : reading ? "read_text_file" : deleting ? "delete_file" : "write_text_file";
         var args = name == "write_text_file"
@@ -156,7 +156,7 @@ public static partial class DesktopFileCommands
         return quote != '\0';
     }
 
-    [GeneratedRegex(@"^\s*(?:(?:рарити|джарвис|пожалуйста|rarity|jarvis|please)[,!\s]+)*(?:(?:можешь|можно(?:\s+ли)?|не могла бы|давай|(?:can|could|would)\s+(?:you|u))\s+)?(?<verb>создай|создать|сделай|сделать|удали|удалить|сотри|измени|перезапиши|запиши|допиши|добавь|прочитай|покажи|перечисли|create|make|delete|remove|edit|replace|write|append|read|list)\s+(?:(?:в|to|into)\s+)?(?:(?:a|the|новый|новое|пустой|текстовый|text|new|empty|существующий)\s+)*(?<kind>файл(?:ы)?|files?)\b\s*(?<target>.*)$",
+    [GeneratedRegex(@"^\s*(?:(?:рарити|джарвис|пожалуйста|rarity|jarvis|please)[,!\s]+)*(?:(?:можешь|можно(?:\s+ли)?|не могла бы|давай|(?:can|could|would)\s+(?:you|u))\s+)?(?<verb>создай|создать|сделай|сделать|удали|удалить|сотри|измени|перезапиши|запиши|допиши|добавь|прочитай|покажи|перечисли|открой|open|create|make|delete|remove|edit|replace|write|append|read|list)\s+(?:(?:в|to|into)\s+)?(?:(?:a|the|новый|новое|пустой|текстовый|text|new|empty|существующий)\s+)*(?<kind>файл(?:ы)?|files?)\b\s*(?<target>.*)$",
         MatchOptions | RegexOptions.Singleline)]
     private static partial Regex Command();
 

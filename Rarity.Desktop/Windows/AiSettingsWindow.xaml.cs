@@ -14,13 +14,16 @@ public partial class AiSettingsWindow : Window
     private readonly AiSettingsStore _store = new();
     private readonly IAiProvider _provider = new OpenAiCompatibleProvider();
     private AiSettings _settings;
+    private AiSettings _savedApi;
     private CancellationTokenSource? _activeRequest;
     private bool _initializing = true;
+    private string _lastApiUrl = "";
 
     public AiSettingsWindow()
     {
         InitializeComponent();
         _settings = _store.Load();
+        _savedApi = _settings with { Provider = AiProviderKind.Api };
         SelectProvider(_settings.Provider);
         BaseUrlBox.Text = _settings.ActiveBaseUrl;
         ModelBox.Text = _settings.Model;
@@ -45,13 +48,6 @@ public partial class AiSettingsWindow : Window
         OverGamesBox.IsChecked = DisplayPreferences.Current.OverGames;
         ConfirmFileWritesBox.IsChecked = _settings.ConfirmFileWrites;
         var allowedFolders = _settings.AllowedFolders ?? [];
-        if (allowedFolders.Length == 0)
-            allowedFolders = new[]
-            {
-                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } profile ? Path.Combine(profile, "Downloads") : ""
-            }.Where(Directory.Exists).ToArray();
         AllowedFoldersBox.Text = string.Join(Environment.NewLine, allowedFolders.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!));
         InitiativeLevelBox.SelectedItem = InitiativeLevelBox.Items.Cast<ComboBoxItem>().FirstOrDefault(x => (string)x.Tag == _settings.InitiativeLevel) ?? InitiativeLevelBox.Items[0];
         InitiativeCooldownBox.Text = _settings.InitiativeCooldownMinutes.ToString(CultureInfo.InvariantCulture);
@@ -62,6 +58,8 @@ public partial class AiSettingsWindow : Window
         InitializeSpeechSettings();
         SttPythonBox.Text = _settings.SttPythonPath;
         SttModelPathBox.Text = _settings.SttModelPath;
+        _lastApiUrl = _settings.ApiBaseUrl.TrimEnd('/');
+        BaseUrlBox.TextChanged += OnEndpointEdited;
         _initializing = false;
         UpdateSpeechPanels();
     }
@@ -74,6 +72,19 @@ public partial class AiSettingsWindow : Window
         _speechClosed = true;
         _speechRequest?.Cancel();
         base.OnClosed(e);
+    }
+
+    private void OnEndpointEdited(object sender, TextChangedEventArgs e)
+    {
+        if (_settings.Provider != AiProviderKind.Api) return;
+        var url = BaseUrlBox.Text.Trim().TrimEnd('/');
+        if (url == _lastApiUrl) return;
+        _lastApiUrl = url;
+        var original = url == _savedApi.ApiBaseUrl.TrimEnd('/');
+        CloudScreenCaptureBox.IsChecked = original && _savedApi.CanSendScreenToApi();
+        CloudComputerToolsBox.IsChecked = original && _savedApi.CanUseDesktopToolsWithApi();
+        ApiKeyBox.Password = original ? _store.LoadApiKey() : "";
+        SaveStatus.Text = UiText.L("Check the key and permissions for the new API.", "Проверь ключ и разрешения для нового API.");
     }
 
     private void OnDisplayChanged(object sender, RoutedEventArgs e)
@@ -97,10 +108,10 @@ public partial class AiSettingsWindow : Window
 
     private void OnProviderChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_initializing || !IsLoaded) return;
+        if (_initializing) return;
         _settings = UpdateActiveEndpoint(_settings, BaseUrlBox.Text);
         var provider = SelectedProvider();
-        SelectProvider(provider);
+        _settings = _settings with { Provider = provider };
         BaseUrlBox.Text = provider == AiProviderKind.Local ? _settings.LocalBaseUrl : _settings.ApiBaseUrl;
         SaveStatus.Text = UiText.L("Unsaved changes", "Есть несохранённые изменения");
     }
@@ -181,6 +192,7 @@ public partial class AiSettingsWindow : Window
             var settings = ReadSpeechSettings(ReadSettings(), TtsEnabledBox.IsChecked == true);
             _store.Save(settings, ApiKeyBox.Password, TtsApiKeyBox.Password, CompatibleTtsApiKeyBox.Password);
             _settings = settings;
+            _savedApi = settings with { Provider = AiProviderKind.Api };
             SaveStatus.Text = UiText.L("Settings saved", "Настройки сохранены");
             StatusText.Text = UiText.L("AI Core is ready. Use a test request to check the connection.", "AI Core готов. Подключение можно проверить тестовым запросом.");
         }

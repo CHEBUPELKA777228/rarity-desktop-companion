@@ -36,32 +36,32 @@ internal static partial class DesktopControlTools
     {
         var window = Exact(GetWindows(token), title);
         if (window is null || !Allowed(window) || !GetClientRect(window.Handle, out var bounds))
-            return "Denied: укажи уникальный заголовок разрешённого окна.";
-        var state = IsIconic(window.Handle) ? "свёрнуто" : GetForegroundWindow() == window.Handle ? "активно" : "открыто";
+            return UiText.L("Denied: Give the exact title of one allowed window.", "Denied: укажи уникальный заголовок разрешённого окна.");
+        var state = IsIconic(window.Handle) ? UiText.L("minimized", "свёрнуто") : GetForegroundWindow() == window.Handle ? UiText.L("active", "активно") : UiText.L("open", "открыто");
         return $"{window.Title} ({window.ProcessName}) — {state}, {bounds.Right} × {bounds.Bottom}.";
     }
 
     private static string ScrollWindow(string title, JsonElement args, Func<string, string, bool> confirm, CancellationToken token)
     {
         if (!args.TryGetProperty("delta", out var amount) || amount.ValueKind != JsonValueKind.Number ||
-            !amount.TryGetInt32(out var delta) || delta is not (360 or -360)) return "Denied: укажи направление прокрутки.";
+            !amount.TryGetInt32(out var delta) || delta is not (360 or -360)) return UiText.L("Denied: Specify a scroll direction.", "Denied: укажи направление прокрутки.");
         var point = JsonSerializer.SerializeToElement(new { title, x = 500, y = 500 });
         return ScopedPointer(point, false, confirm, token, delta);
     }
 
     private static string ScopedPointer(JsonElement args, bool drag, Func<string, string, bool> confirm, CancellationToken token, int scroll = 0)
     {
-        const string stop = "Denied: управление прервано. Проверь положение объекта.";
+        var stop = UiText.L("Denied: Control interrupted. Check the target position.", "Denied: управление прервано. Проверь положение объекта.");
         if (!args.TryGetProperty("title", out var rawTitle) || rawTitle.ValueKind != JsonValueKind.String)
-            return "Denied: требуется заголовок окна.";
+            return UiText.L("Denied: A window title is required.", "Denied: требуется заголовок окна.");
         var title = rawTitle.GetString()!;
         foreach (var key in drag ? new[] { "x", "y", "to_x", "to_y" } : new[] { "x", "y" })
             if (!args.TryGetProperty(key, out var field) || field.ValueKind != JsonValueKind.Number ||
                 !field.TryGetInt32(out var coordinate) || coordinate is < 0 or > 1000)
-                return "Denied: неверная точка в окне.";
+                return UiText.L("Denied: Invalid position in the window.", "Denied: неверная точка в окне.");
         var w = Exact(GetWindows(token), title);
-        if (w is null || !Allowed(w)) return "Denied: укажи уникальный заголовок разрешённого окна.";
-        if (!PointerGate.Wait(0, token)) return "Denied: курсор занят.";
+        if (w is null || !Allowed(w)) return UiText.L("Denied: Give the exact title of one allowed window.", "Denied: укажи уникальный заголовок разрешённого окна.");
+        if (!PointerGate.Wait(0, token)) return UiText.L("Denied: The pointer is busy.", "Denied: курсор занят.");
         bool held = false;
         try
         {
@@ -83,9 +83,9 @@ internal static partial class DesktopControlTools
                 return new(start.X + Axis("x", box.Right), start.Y + Axis("y", box.Bottom));
             }
             var a = At(""); var b = drag ? At("to_") : a;
-            if (drag && a == b) return "Denied: совпадают начало и конец.";
-            if (scroll != 0 && !confirm("Прокрутить окно?", title + (scroll > 0 ? " ↑" : " ↓"))) return "Denied: отменено.";
-            if (scroll == 0 && !confirm("Управление мышью", $"{title}\n{a} → {b}\nПеретаскивание: {drag}. Esc — остановить.")) return "Denied: отменено.";
+            if (drag && a == b) return UiText.L("Denied: Choose different start and end points.", "Denied: совпадают начало и конец.");
+            if (scroll != 0 && !confirm(UiText.L("Scroll this window?", "Прокрутить окно?"), title + (scroll > 0 ? " ↑" : " ↓"))) return UiText.L("Denied: Canceled.", "Denied: отменено.");
+            if (scroll == 0 && !confirm(UiText.L("Pointer control", "Управление мышью"), UiText.L($"{title}\n{a} → {b}\nDrag: {drag}. Press Esc to stop.", $"{title}\n{a} → {b}\nПеретаскивание: {drag}. Esc — остановить."))) return UiText.L("Denied: Canceled.", "Denied: отменено.");
             token.ThrowIfCancellationRequested();
             if (Exact(GetWindows(token), title) != w || !GetCursorPos(out var last)) return stop;
             if (GetForegroundWindow() != h && !SetForegroundWindow(h)) return stop;
@@ -103,9 +103,9 @@ internal static partial class DesktopControlTools
             {
                 var wheel = new Input { Type = InputMouse, Data = new InputUnion
                     { Mouse = new MouseInput { MouseData = unchecked((uint)scroll), Flags = MouseWheel } } };
-                return SendInputs([wheel]) ? "Окну передана прокрутка." : stop;
+                return SendInputs([wheel]) ? UiText.L("Sent a scroll event to the window.", "Окну передана прокрутка.") : stop;
             }
-            if (!drag) return "Курсор перемещён.";
+            if (!drag) return UiText.L("Pointer moved.", "Курсор перемещён.");
             token.ThrowIfCancellationRequested();
             return DragSteps(
                 () => SendInputs([MouseEvent(MouseLeftDown)]),
@@ -119,7 +119,7 @@ internal static partial class DesktopControlTools
                     if (!Ready(p) || !SetCursorPos(p.X, p.Y)) return false;
                     last = p;
                     return i < 40 || Ready(b);
-                }, token, () => held = true) ? "Жест завершён. Приняло ли окно объект, неизвестно." : stop;
+                }, token, () => held = true) ? UiText.L("Drag completed. I could not verify whether the window accepted the drop.", "Жест завершён. Приняло ли окно объект, неизвестно.") : stop;
         }
         finally
         {
@@ -151,7 +151,7 @@ internal static partial class DesktopControlTools
     }
     private static string InsertInWindow(string title, string text, Func<string, string, bool> confirm, CancellationToken token)
     {
-        const string blocked = "Denied: выбери пустое поле Блокнота в указанном окне.";
+        var blocked = UiText.L("Denied: Select an empty Notepad field in the specified window.", "Denied: выбери пустое поле Блокнота в указанном окне.");
         if (text.Length is 0 or > 500 || text.Any(char.IsControl)) return blocked;
         var w = Exact(GetWindows(token), title);
         if (w is null || !w.ProcessName.Equals("notepad", StringComparison.OrdinalIgnoreCase)) return blocked;
@@ -162,11 +162,11 @@ internal static partial class DesktopControlTools
         if (edits.Count != 1 || edits[0].Current.IsPassword || !edits[0].Current.IsEnabled || edits[0].Current.IsOffscreen ||
             !edits[0].TryGetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern, out var pattern) ||
             pattern is not System.Windows.Automation.ValuePattern field || field.Current.IsReadOnly || field.Current.Value != "") return blocked;
-        if (!confirm("Ввод в пустое поле", title + "\n" + text)) return "Denied: отменено.";
+        if (!confirm(UiText.L("Type into the empty field?", "Ввод в пустое поле"), title + "\n" + text)) return UiText.L("Denied: Canceled.", "Denied: отменено.");
         token.ThrowIfCancellationRequested();
         if (Exact(GetWindows(token), title) != w || !SameWindow(w) || field.Current.Value != "" || edits[0].Current.IsOffscreen) return blocked;
         field.SetValue(text);
-        return field.Current.Value == text ? "Текст введён." : "Результат не подтверждён.";
+        return field.Current.Value == text ? UiText.L("Text entered.", "Текст введён.") : UiText.L("Could not confirm the result.", "Результат не подтверждён.");
     }
     private static string Media(string action, CancellationToken token)
     {
@@ -183,9 +183,9 @@ internal static partial class DesktopControlTools
     private static string OpenTab(string url, Func<string, string, bool> confirm, CancellationToken token)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.UserInfo != "" || uri.IsLoopback ||
-            !confirm("Открыть в браузере?", uri.AbsoluteUri)) return "Denied: отменено.";
+            !confirm(UiText.L("Open in your browser?", "Открыть в браузере?"), uri.AbsoluteUri)) return UiText.L("Denied: Canceled.", "Denied: отменено.");
         token.ThrowIfCancellationRequested();
         using var process = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-        return "Передала ссылку браузеру.";
+        return UiText.L("Sent the link to your browser.", "Передала ссылку браузеру.");
     }
 }

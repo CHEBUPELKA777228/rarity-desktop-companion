@@ -50,6 +50,13 @@ internal static class AiComputerTools
     private static Task<bool> ConfirmFileAsync(string caption, string message, CancellationToken token)
     {
         if (Application.Current is not { } application) return Task.FromResult(false);
+        if (!UiText.IsRussian) caption = caption switch
+        {
+            "Копировать" => "Copy file?",
+            "Переименовать" => "Rename file?",
+            "Переместить" => "Move file?",
+            _ => caption
+        };
         return application.Dispatcher.InvokeAsync(() => ThemedDialog.Show(application.MainWindow, message, caption,
             MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes,
             System.Windows.Threading.DispatcherPriority.Normal, token).Task;
@@ -106,19 +113,19 @@ internal static class AiComputerTools
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
-        var weather = Regex.Match(query, @"^погод[ауеуы](?:\s+сейчас)?\s+в\s+(.+?)\s*\??$", RegexOptions.IgnoreCase);
+        var weather = Regex.Match(query, @"^(?:погод[ауеуы](?:\s+сейчас)?\s+в|weather\s+in)\s+(.+?)\s*\??$", RegexOptions.IgnoreCase);
         if (weather.Success)
         {
             var city = weather.Groups[1].Value.Trim();
-            if (city.Equals("США", StringComparison.OrdinalIgnoreCase))
-                return new("", "В каком городе США посмотреть погоду?", NeedsClarification: true);
+            if (Regex.IsMatch(city, @"(?i)^(?:США|USA|the US|United States)$"))
+                return new("", UiText.L("Which US city?", "В каком городе США посмотреть погоду?"), NeedsClarification: true);
             if (city.Equals("Москве", StringComparison.OrdinalIgnoreCase)) city = "Москва";
             if (city.Equals("Петербурге", StringComparison.OrdinalIgnoreCase) || city.Equals("Санкт-Петербурге", StringComparison.OrdinalIgnoreCase))
                 city = "Санкт-Петербург";
             try
             {
                 var countryFilter = city.Equals("Москва", StringComparison.OrdinalIgnoreCase) ? "&countryCode=RU" : "";
-                var location = await ReadSearchPageAsync("https://geocoding-api.open-meteo.com/v1/search?count=5&language=ru&name=" + Uri.EscapeDataString(city) + countryFilter, timeout.Token);
+                var location = await ReadSearchPageAsync("https://geocoding-api.open-meteo.com/v1/search?count=5&language=" + (Regex.IsMatch(city, "[а-яА-ЯёЁ]") ? "ru" : "en") + "&name=" + Uri.EscapeDataString(city) + countryFilter, timeout.Token);
                 if (location is null) return null;
                 using var places = JsonDocument.Parse(location);
                 if (!places.RootElement.TryGetProperty("results", out var candidates)) return null;
@@ -135,6 +142,11 @@ internal static class AiComputerTools
                     var temp = current.GetProperty("temperature_2m").GetDouble();
                     var country = place.TryGetProperty("country", out var value) ? value.GetString() : null;
                     var label = string.IsNullOrEmpty(country) ? city : $"{city}, {country}";
+                    if (!UiText.IsRussian)
+                    {
+                        var reading = FormattableString.Invariant($"{label}: {temp * 1.8 + 32:0.#} °F ({temp:0.#} °C).");
+                        return new($"{reading} Source: {url}", reading);
+                    }
                     return new(
                         $"Место: {label}. Текущая температура: {temp:0.#} °C. Источник: {url}",
                         $"{city}: {temp:0.#} °C.");
@@ -156,6 +168,7 @@ internal static class AiComputerTools
         var heading = Regex.Match(article.Groups[2].Value, @"<h4\b[^>]*>(.*?)</h4>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
         if (!heading.Success) return null;
         var title = CleanHtml(heading.Groups[1].Value);
+        if (!UiText.IsRussian) return new($"Latest Telegram update: {title}. Source: {link}", $"Latest Telegram update: {title}.");
         return new($"Последнее объявление Telegram: {title}. Источник: {link}", $"В последнем обновлении Telegram: {title}.");
     }
 
@@ -189,7 +202,7 @@ internal static class AiComputerTools
             Timeout = TimeSpan.FromSeconds(10)
         };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36");
-        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ru,en;q=0.8");
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(UiText.L("en-US,en;q=0.9", "ru,en;q=0.8"));
         return client;
     }
 

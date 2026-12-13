@@ -54,10 +54,10 @@ internal sealed record CaptureTarget(string? Title = null, int? Screen = null, b
     {
         if (Title is null) return ScreenTools.Capture(token, Screen ?? 0, Detailed);
         var window = DesktopControlTools.Exact(DesktopControlTools.GetWindows(token), Title);
-        if (window is null || !DesktopControlTools.Allowed(window)) return "Denied: укажи уникальный заголовок разрешённого окна.";
+        if (window is null || !DesktopControlTools.Allowed(window)) return UiText.L("Denied: Give the exact title of one allowed window.", "Denied: укажи уникальный заголовок разрешённого окна.");
         var image = ScreenTools.CaptureClient(window.Handle, token);
         return DesktopControlTools.Exact(DesktopControlTools.GetWindows(token), Title) == window
-            ? image : "Denied: выбранное окно изменилось.";
+            ? image : UiText.L("Denied: The selected window changed.", "Denied: выбранное окно изменилось.");
     }
 
     internal static BitmapImage Decode(string image)

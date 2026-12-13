@@ -22,8 +22,42 @@ public partial class CharacterWindow
         {
             StopVoice();
             try { File.Delete(VoicePreference); }
-            catch (IOException ex) { Rarity.Desktop.Services.ThemedDialog.Show(ex.Message, UiText.L("Microphone settings", "Настройки микрофона")); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Rarity.Desktop.Services.ThemedDialog.Show(ex.Message, UiText.L("Microphone settings", "Настройки микрофона")); }
         }
+    }
+
+    internal static ProcessStartInfo VoiceInputStart(string appDirectory, string? python, string? model, bool? russian = null)
+    {
+        var voice = Path.Combine(appDirectory, "Voice");
+        var bundled = Path.Combine(voice, "Python", "python.exe");
+        bool ru = russian ?? UiText.IsRussian;
+        var folder = ru ? "vosk-model-small-ru-0.22" : "vosk-model-small-en-us-0.15";
+        var packagedModel = Path.Combine(voice, folder);
+        var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RarityVoice", folder);
+        var interpreter = string.IsNullOrWhiteSpace(python) ? "python" : python.Trim();
+        if ((interpreter.Equals("python", StringComparison.OrdinalIgnoreCase) ||
+             interpreter.Equals("python.exe", StringComparison.OrdinalIgnoreCase)) && File.Exists(bundled))
+            interpreter = bundled;
+        var start = new ProcessStartInfo(interpreter)
+        {
+            WorkingDirectory = appDirectory,
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
+        };
+        start.ArgumentList.Add(Path.Combine(voice, "listen.py"));
+        start.Environment["RARITY_VOICE_PARENT"] = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        start.Environment["RARITY_VOICE_LANGUAGE"] = ru ? "ru-RU" : "en-US";
+        start.Environment["RARITY_VOSK_MODEL"] = !string.IsNullOrWhiteSpace(model) ? model :
+            start.Environment.TryGetValue("RARITY_VOSK_MODEL", out var inherited) &&
+            Path.IsPathFullyQualified(inherited ?? "") ? inherited :
+            File.Exists(Path.Combine(packagedModel, "am", "final.mdl")) ? packagedModel : installed;
+        return start;
+    }
+
+    internal static void RememberVoiceEnabled(string preference)
+    {
+        if (File.Exists(preference)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(preference)!);
+        File.WriteAllText(preference, "");
     }
 
     private async void EnableVoice()
@@ -34,13 +68,7 @@ public partial class CharacterWindow
         try
         {
             var settings = new AiSettingsStore().Load();
-            var start = new ProcessStartInfo(string.IsNullOrWhiteSpace(settings.SttPythonPath) ? "python" : settings.SttPythonPath)
-            {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
-            };
-            start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Voice", "listen.py"));
-            start.Environment["RARITY_VOICE_PARENT"] = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (!string.IsNullOrWhiteSpace(settings.SttModelPath)) start.Environment["RARITY_VOSK_MODEL"] = settings.SttModelPath;
+            var start = VoiceInputStart(AppContext.BaseDirectory, settings.SttPythonPath, settings.SttModelPath);
             worker.StartInfo = start;
             worker.Start();
             VoiceToggle.IsChecked = true;
@@ -60,7 +88,7 @@ public partial class CharacterWindow
                         if (_dialoguePhase == DialoguePhase.Speaking) _dialogue?.Suspend();
                         PlayRandomWakeSound();
                     }
-                    if (!File.Exists(VoicePreference)) File.WriteAllText(VoicePreference, "");
+                    RememberVoiceEnabled(VoicePreference);
                 }
                 if (data.TryGetProperty("command", out var command) && command.GetString() is string text)
                 {

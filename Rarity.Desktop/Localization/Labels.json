@@ -75,6 +75,7 @@
 "LoadAvailableElevenlabsVoices":["Load available ElevenLabs voices","Загрузить доступные голоса ElevenLabs"],
 "Speed0254":["Speed (0.25–4)","Скорость (0.25–4)"],
 "Volume01":["Volume (0–1)","Громкость (0–1)"],
+"SpeechLanguageHelp":["Voice input follows the interface language. For English, extract vosk-model-small-en-us-0.15 into %LOCALAPPDATA%\\RarityVoice or choose the model folder below. A custom path takes priority. Restart voice input after changes.","Язык микрофона соответствует языку интерфейса. Для русского распакуй vosk-model-small-ru-0.22 в %LOCALAPPDATA%\\RarityVoice или укажи папку ниже. Явный путь важнее. После изменений выключи и снова включи микрофон."],
 "SttLocalVoskSpeechRecognition":["STT — local Vosk speech recognition","STT — локальное распознавание Vosk"],
 "PythonCommandOrFullPath":["Python command or full path","Python (команда или полный путь)"],
 "VoskModelFolderLeaveBlankForThe":["Vosk model folder (leave blank for the default RarityVoice folder)","Папка Vosk-модели (пусто — стандартная папка RarityVoice)"],

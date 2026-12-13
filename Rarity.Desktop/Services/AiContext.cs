@@ -13,8 +13,8 @@ internal static class AiContext
     public static string Build(string characterState, bool includeActiveWindow)
     {
         var result = new StringBuilder();
-        result.Append("Дата и время пользователя: ").AppendLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm zzz"));
-        result.Append("Состояние Рарити: ").AppendLine(characterState);
+        result.Append(UiText.L("Local date and time: ", "Дата и время пользователя: ")).AppendLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm zzz"));
+        result.Append(UiText.L("Rarity status: ", "Состояние Рарити: ")).AppendLine(characterState);
         if (includeActiveWindow)
         {
             try
@@ -23,11 +23,11 @@ internal static class AiContext
                 var title = new StringBuilder(512);
                 GetWindowText(hwnd, title, title.Capacity);
                 GetWindowThreadProcessId(hwnd, out var pid);
-                var process = Process.GetProcessById((int)pid);
-                result.Append("Активное приложение (разрешено пользователем): ")
+                using var process = Process.GetProcessById((int)pid);
+                result.Append(UiText.L("Active app (shared by user): ", "Активное приложение (разрешено пользователем): "))
                     .Append(process.ProcessName).Append(" — ").AppendLine(title.ToString());
             }
-            catch { result.AppendLine("Активное приложение недоступно."); }
+            catch { result.AppendLine(UiText.L("Active app unavailable.", "Активное приложение недоступно.")); }
         }
         return result.ToString();
     }

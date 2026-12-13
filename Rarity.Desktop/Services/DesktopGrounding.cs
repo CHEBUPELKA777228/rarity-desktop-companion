@@ -78,7 +78,7 @@ internal static class DesktopGrounding
         // HWND enumeration does not need the UI Automation slot or a screenshot.
         if (!click && TryReadWindowTarget(target, out var windowName))
         {
-            if (string.IsNullOrEmpty(windowName)) return new(null) { Failure = "Укажи название окна." };
+            if (string.IsNullOrEmpty(windowName)) return new(null) { Failure = UiText.L("Specify a window title.", "Укажи название окна.") };
             return await Task.Run(() => DesktopControlTools.FindWindowPoint(windowName, monitor, token, requireExposed: !walking), token)
                 .ConfigureAwait(false);
         }
@@ -299,7 +299,7 @@ internal static class DesktopGrounding
             finally { if (Marshal.IsComObject(accessible)) Marshal.ReleaseComObject(accessible); }
         }
         if (coveredName is not null && bestCoveredScore > bestScore)
-            return new(null) { Failure = $"Значок «{coveredName}» закрыт окном. Покажи рабочий стол и повтори команду." };
+            return new(null) { Failure = UiText.L($"The {coveredName} icon is covered. Show the desktop and try again.", $"Значок «{coveredName}» закрыт окном. Покажи рабочий стол и повтори команду.") };
         return ambiguous ? new(null, Ambiguous: true) : new(best);
     }
 

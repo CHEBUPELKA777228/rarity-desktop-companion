@@ -61,7 +61,7 @@
           <TextBlock Text="{loc:Label Appearance}" Style="{StaticResource SectionTitle}"/>
           <TextBlock Text="{loc:Label InterfaceLanguage}" Style="{StaticResource Field}"/>
           <ComboBox x:Name="LanguageBox" SelectionChanged="OnDisplayChanged" HorizontalAlignment="Left" MinWidth="180">
-            <ComboBoxItem Content="English" Tag="en"/>
+            <ComboBoxItem Content="English (US)" Tag="en"/>
             <ComboBoxItem Content="Русский" Tag="ru"/>
           </ComboBox>
           <CheckBox x:Name="ShowSpeechBubbleBox" Content="{loc:Label ShowAReplyBubbleAboveTheCharacter}" Click="OnDisplayChanged" Margin="0,6,0,0"/>
@@ -266,6 +266,7 @@
         <Border Style="{StaticResource Section}"><StackPanel>
           <TextBlock Text="{loc:Label SttLocalVoskSpeechRecognition}" Style="{StaticResource SectionTitle}"/>
           <TextBlock Text="{loc:Label PythonCommandOrFullPath}" Style="{StaticResource Field}"/><TextBox x:Name="SttPythonBox"/>
+          <TextBlock Text="{loc:Label SpeechLanguageHelp}" TextWrapping="Wrap" Style="{StaticResource Hint}"/>
           <TextBlock Text="{loc:Label VoskModelFolderLeaveBlankForThe}" Style="{StaticResource Field}"/><TextBox x:Name="SttModelPathBox"/>
         </StackPanel></Border>
 
