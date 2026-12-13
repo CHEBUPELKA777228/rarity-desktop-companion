@@ -1,10 +1,12 @@
+<p align="center">
+  <img src="docs/assets/rarity-cursor.gif" alt="Rarity reacting to the mouse pointer" width="356">
+</p>
+
 # Rarity Desktop Companion
 
 An animated companion for Windows that walks across your desktop, follows your pointer with her eyes, and helps with everyday tasks by voice or text.
 
-**[Download Portable](https://github.com/CHEBUPELKA777228/rarity-desktop-companion/releases/download/v2/Rarity-v2-Windows-x64-Portable.zip)** · **[Download Lite](https://github.com/CHEBUPELKA777228/rarity-desktop-companion/releases/download/v2/Rarity-v2-Windows-x64-Lite.zip)** · [Command reference](docs/COMMANDS.md) · [Русское руководство](docs/PROJECT_GUIDE_RU.md)
-
-![Rarity walking across the desktop](docs/assets/rarity-walk.gif)
+**[Download Portable](https://github.com/CHEBUPELKA777228/rarity-desktop-companion/releases/download/v2/Rarity-v2-Windows-x64-Portable.zip)** · **[Download Lite](https://github.com/CHEBUPELKA777228/rarity-desktop-companion/releases/download/v2/Rarity-v2-Windows-x64-Lite.zip)** · [Command reference](docs/COMMANDS.md) · [Russian guide](docs/PROJECT_GUIDE_RU.md)
 
 > **Source vs. v2** — The latest source adds more English commands and language-aware microphone setup. The v2 downloads below are unchanged. Portable v2 bundles Russian speech recognition only. Build from source for the English voice instructions below.
 
@@ -34,16 +36,28 @@ Both editions have the same desktop features. **Voice input** turns your speech 
 
 ## Try a command
 
-Double-click Rarity and type **Go to the cursor**. Try **Smile**, **Open Notepad**, or **Play Me at the zoo on YouTube**. In Russian, try **Иди к курсору** or **Открой блокнот**. See the [full command reference](docs/COMMANDS.md) for permissions, exact syntax, and cancellation in the current source.
+Double-click Rarity to type, or say “Jarvis” followed by a command with the English voice model.
 
-![Rarity watching the mouse pointer as it moves](docs/assets/rarity-cursor.gif)
+### Move the cursor
+
+**“Move the cursor to the center of the screen.”** Rarity moves the pointer for you. Enable pointer control in settings first.
+
+![Rarity moving the mouse pointer across the desktop](docs/assets/rarity-walk.gif)
+
+### Go to the cursor
+
+**“Go to the cursor.”** Rarity walks to the pointer while the pointer stays in place. Say **“Stop walking”** to interrupt her.
+
+<!-- Add the walking demo here when available. -->
+
+Try **Smile**, **Open Notepad**, or **Play Me at the zoo on YouTube**. See the [command reference](docs/COMMANDS.md) for examples, permissions, and cancellation.
 
 ## Features and permissions
 
 | Feature | How it works |
 |---|---|
 | Quick commands | Common commands run through local rules without calling the chat model. Web search and playback still need internet access. |
-| Voice and chat | Say “Рарити” or “Джарвис” with the Russian microphone model. Use saved conversations, recall across chats, or the quick prompt. |
+| Voice and chat | Say “Rarity” or “Jarvis” with the English microphone model. Use saved conversations, recall across chats, or the quick prompt. |
 | Web and music | Search the web, open a tab, find a YouTube video by title or URL, pause, resume, skip tracks, check what’s playing, and adjust volume. YouTube uses Microsoft Edge. If autoplay is blocked, press Play. |
 | Windows and pointer | Open or switch supported apps, minimize windows, request a normal close, move the pointer, scroll, type, or drag within a specified window. |
 | Screen assistance | Preview a window or monitor locally. With screenshot sharing enabled, a compatible vision model can request an image during a conversation. A full monitor capture can include other visible apps. |
@@ -66,11 +80,11 @@ The first synthesis can take longer while the model loads. The starter voice use
 
 ## English and Russian voice input
 
-New profiles start in **English (US)**. Choose **English (US)** or **Русский** in the appearance settings. Existing profiles keep their saved language. The current source uses this choice for the default recognition model and reply language. A custom model path overrides automatic selection.
+New profiles start in **English (US)**. Choose **English (US)** or **Russian** in the appearance settings. Existing profiles keep their saved language. The current source uses this choice for the default recognition model and reply language. A custom model path overrides automatic selection.
 
 1. Download [US English](https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip) or [Russian](https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip). Extract the model folder into `%LOCALAPPDATA%\RarityVoice` or select the extracted folder in voice input settings.
 2. Select your Python executable. Turn the microphone off and back on after changes.
-3. Say “Jarvis, go to the cursor” or “Рарити, открой блокнот” with the matching model. Both Rarity and Jarvis work as wake words.
+3. Say “Jarvis, go to the cursor” or “Rarity, open Notepad” with the matching model. Both Rarity and Jarvis work as wake words.
 
 ### Python for Lite and source builds
 
